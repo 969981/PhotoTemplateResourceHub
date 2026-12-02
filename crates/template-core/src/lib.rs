@@ -1,0 +1,8 @@
+use serde::{Deserialize, Serialize};
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Variant { pub id: String, pub format: String, pub path: Option<String>, pub sha256: Option<String>, pub input_color_space: Option<String>, pub output_color_space: Option<String>, pub source_id: String, pub source_revision: Option<String>, pub source_path: Option<String>, pub license_spdx: Option<String>, pub license_evidence: Option<String>, pub license_status: String, pub redistribution_allowed: bool, pub render_validated: bool, pub requires_ai: Option<bool> }
+impl Variant { pub fn publishable(&self) -> bool { self.redistribution_allowed && self.license_status == "verified" && self.license_evidence.as_ref().is_some_and(|s| !s.trim().is_empty()) && self.license_spdx.as_ref().is_some_and(|s| !s.trim().is_empty()) && self.source_revision.as_ref().is_some_and(|s| !s.trim().is_empty()) && self.source_path.as_ref().is_some_and(|s| !s.trim().is_empty()) && self.path.as_ref().is_some_and(|s| !s.trim().is_empty()) && self.sha256.as_ref().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) } }
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Template { pub schema_version: String, pub id: String, pub name_zh: String, pub name_en: String, pub description_zh: Option<String>, pub primary_category: String, pub categories: Vec<String>, pub tags: Vec<String>, pub variants: Vec<Variant>, pub default_strength: f32 }
+pub fn catalog() -> serde_json::Result<Vec<Template>> { serde_json::from_str(include_str!("../../../indexes/templates.json")) }
+#[cfg(test)] mod tests { use super::*; #[test] fn catalog_decodes(){ assert!(catalog().is_ok()); } }

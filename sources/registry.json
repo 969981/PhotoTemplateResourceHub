@@ -1,0 +1,92 @@
+[
+  {
+    "id": "emulsion",
+    "url": "https://github.com/peva3/EmulsionPresets",
+    "branch": "main",
+    "method": "git",
+    "formats": [
+      "xmp"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "openstill",
+    "url": "https://github.com/haon-v2/OpenStill",
+    "branch": "main",
+    "method": "git",
+    "formats": [
+      "cube",
+      "hald_png"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "natron",
+    "url": "https://github.com/NatronGitHub/clut",
+    "branch": "master",
+    "method": "git",
+    "formats": [
+      "hald_png"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "gmic",
+    "url": "https://www.gmic.eu/color_presets/",
+    "branch": null,
+    "method": "http",
+    "formats": [
+      "cube",
+      "hald_png"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "spektrafilm",
+    "url": "https://github.com/andreavolpato/spektrafilm",
+    "branch": "main",
+    "method": "generator",
+    "formats": [
+      "cube"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "t3mujin",
+    "url": "https://github.com/t3mujinpack/t3mujinpack",
+    "branch": "master",
+    "method": "git",
+    "formats": [
+      "dtstyle"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "rawtherapee",
+    "url": "https://github.com/RemoteAge/RawTherapee-Presets",
+    "branch": "master",
+    "method": "git",
+    "formats": [
+      "pp3"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  },
+  {
+    "id": "freshluts",
+    "url": "https://freshluts.com/",
+    "branch": null,
+    "method": "http",
+    "formats": [
+      "cube"
+    ],
+    "license_status": "pending_review",
+    "redistribution_allowed": false
+  }
+]

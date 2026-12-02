@@ -1,0 +1,1184 @@
+[
+  {
+    "id": "temperature.cool",
+    "dimension": "temperature",
+    "name_zh": "冷调",
+    "name_en": "cool"
+  },
+  {
+    "id": "temperature.neutral",
+    "dimension": "temperature",
+    "name_zh": "中性",
+    "name_en": "neutral"
+  },
+  {
+    "id": "temperature.warm",
+    "dimension": "temperature",
+    "name_zh": "暖调",
+    "name_en": "warm"
+  },
+  {
+    "id": "temperature.amber",
+    "dimension": "temperature",
+    "name_zh": "琥珀",
+    "name_en": "amber"
+  },
+  {
+    "id": "temperature.blue",
+    "dimension": "temperature",
+    "name_zh": "蓝冷",
+    "name_en": "blue"
+  },
+  {
+    "id": "contrast.low",
+    "dimension": "contrast",
+    "name_zh": "低反差",
+    "name_en": "low"
+  },
+  {
+    "id": "contrast.medium",
+    "dimension": "contrast",
+    "name_zh": "中反差",
+    "name_en": "medium"
+  },
+  {
+    "id": "contrast.high",
+    "dimension": "contrast",
+    "name_zh": "高反差",
+    "name_en": "high"
+  },
+  {
+    "id": "contrast.soft",
+    "dimension": "contrast",
+    "name_zh": "柔和",
+    "name_en": "soft"
+  },
+  {
+    "id": "contrast.hard",
+    "dimension": "contrast",
+    "name_zh": "硬朗",
+    "name_en": "hard"
+  },
+  {
+    "id": "contrast.matte",
+    "dimension": "contrast",
+    "name_zh": "哑光",
+    "name_en": "matte"
+  },
+  {
+    "id": "saturation.low",
+    "dimension": "saturation",
+    "name_zh": "低饱和",
+    "name_en": "low"
+  },
+  {
+    "id": "saturation.medium",
+    "dimension": "saturation",
+    "name_zh": "中饱和",
+    "name_en": "medium"
+  },
+  {
+    "id": "saturation.high",
+    "dimension": "saturation",
+    "name_zh": "高饱和",
+    "name_en": "high"
+  },
+  {
+    "id": "saturation.mono",
+    "dimension": "saturation",
+    "name_zh": "单色",
+    "name_en": "mono"
+  },
+  {
+    "id": "saturation.selective",
+    "dimension": "saturation",
+    "name_zh": "选择性饱和",
+    "name_en": "selective"
+  },
+  {
+    "id": "tone.high_key",
+    "dimension": "tone",
+    "name_zh": "高调",
+    "name_en": "high key"
+  },
+  {
+    "id": "tone.low_key",
+    "dimension": "tone",
+    "name_zh": "低调",
+    "name_en": "low key"
+  },
+  {
+    "id": "tone.airy",
+    "dimension": "tone",
+    "name_zh": "通透",
+    "name_en": "airy"
+  },
+  {
+    "id": "tone.deep_black",
+    "dimension": "tone",
+    "name_zh": "深黑",
+    "name_en": "deep black"
+  },
+  {
+    "id": "tone.lifted_black",
+    "dimension": "tone",
+    "name_zh": "抬黑",
+    "name_en": "lifted black"
+  },
+  {
+    "id": "tone.soft_highlight",
+    "dimension": "tone",
+    "name_zh": "柔和高光",
+    "name_en": "soft highlight"
+  },
+  {
+    "id": "tone.bright",
+    "dimension": "tone",
+    "name_zh": "明亮",
+    "name_en": "bright"
+  },
+  {
+    "id": "tone.dark",
+    "dimension": "tone",
+    "name_zh": "暗调",
+    "name_en": "dark"
+  },
+  {
+    "id": "color.red",
+    "dimension": "color",
+    "name_zh": "红",
+    "name_en": "red"
+  },
+  {
+    "id": "color.orange",
+    "dimension": "color",
+    "name_zh": "橙",
+    "name_en": "orange"
+  },
+  {
+    "id": "color.yellow",
+    "dimension": "color",
+    "name_zh": "黄",
+    "name_en": "yellow"
+  },
+  {
+    "id": "color.green",
+    "dimension": "color",
+    "name_zh": "绿",
+    "name_en": "green"
+  },
+  {
+    "id": "color.cyan",
+    "dimension": "color",
+    "name_zh": "青",
+    "name_en": "cyan"
+  },
+  {
+    "id": "color.blue",
+    "dimension": "color",
+    "name_zh": "蓝",
+    "name_en": "blue"
+  },
+  {
+    "id": "color.purple",
+    "dimension": "color",
+    "name_zh": "紫",
+    "name_en": "purple"
+  },
+  {
+    "id": "color.pink",
+    "dimension": "color",
+    "name_zh": "粉",
+    "name_en": "pink"
+  },
+  {
+    "id": "color.gold",
+    "dimension": "color",
+    "name_zh": "金",
+    "name_en": "gold"
+  },
+  {
+    "id": "color.cream",
+    "dimension": "color",
+    "name_zh": "奶油",
+    "name_en": "cream"
+  },
+  {
+    "id": "color.beige",
+    "dimension": "color",
+    "name_zh": "米色",
+    "name_en": "beige"
+  },
+  {
+    "id": "color.brown",
+    "dimension": "color",
+    "name_zh": "棕",
+    "name_en": "brown"
+  },
+  {
+    "id": "color.gray",
+    "dimension": "color",
+    "name_zh": "灰",
+    "name_en": "gray"
+  },
+  {
+    "id": "color.white",
+    "dimension": "color",
+    "name_zh": "白",
+    "name_en": "white"
+  },
+  {
+    "id": "color.black",
+    "dimension": "color",
+    "name_zh": "黑",
+    "name_en": "black"
+  },
+  {
+    "id": "color.pastel_green",
+    "dimension": "color",
+    "name_zh": "浅绿",
+    "name_en": "pastel green"
+  },
+  {
+    "id": "color.teal",
+    "dimension": "color",
+    "name_zh": "蓝绿",
+    "name_en": "teal"
+  },
+  {
+    "id": "color.olive",
+    "dimension": "color",
+    "name_zh": "橄榄绿",
+    "name_en": "olive"
+  },
+  {
+    "id": "color.navy",
+    "dimension": "color",
+    "name_zh": "藏蓝",
+    "name_en": "navy"
+  },
+  {
+    "id": "color.burgundy",
+    "dimension": "color",
+    "name_zh": "酒红",
+    "name_en": "burgundy"
+  },
+  {
+    "id": "color.peach",
+    "dimension": "color",
+    "name_zh": "蜜桃",
+    "name_en": "peach"
+  },
+  {
+    "id": "color.lavender",
+    "dimension": "color",
+    "name_zh": "薰衣草",
+    "name_en": "lavender"
+  },
+  {
+    "id": "color.mint",
+    "dimension": "color",
+    "name_zh": "薄荷",
+    "name_en": "mint"
+  },
+  {
+    "id": "skin.natural",
+    "dimension": "skin",
+    "name_zh": "自然肤色",
+    "name_en": "natural"
+  },
+  {
+    "id": "skin.warm",
+    "dimension": "skin",
+    "name_zh": "暖肤色",
+    "name_en": "warm"
+  },
+  {
+    "id": "skin.cool",
+    "dimension": "skin",
+    "name_zh": "冷调肤色",
+    "name_en": "cool"
+  },
+  {
+    "id": "skin.soft",
+    "dimension": "skin",
+    "name_zh": "柔和肤色",
+    "name_en": "soft"
+  },
+  {
+    "id": "skin.protected",
+    "dimension": "skin",
+    "name_zh": "肤色保护",
+    "name_en": "protected"
+  },
+  {
+    "id": "skin.bronze",
+    "dimension": "skin",
+    "name_zh": "古铜",
+    "name_en": "bronze"
+  },
+  {
+    "id": "texture.grain",
+    "dimension": "texture",
+    "name_zh": "颗粒",
+    "name_en": "grain"
+  },
+  {
+    "id": "texture.glow",
+    "dimension": "texture",
+    "name_zh": "柔光",
+    "name_en": "glow"
+  },
+  {
+    "id": "texture.faded",
+    "dimension": "texture",
+    "name_zh": "褪色",
+    "name_en": "faded"
+  },
+  {
+    "id": "texture.halation",
+    "dimension": "texture",
+    "name_zh": "光晕",
+    "name_en": "halation"
+  },
+  {
+    "id": "texture.leak",
+    "dimension": "texture",
+    "name_zh": "漏光",
+    "name_en": "leak"
+  },
+  {
+    "id": "texture.matte",
+    "dimension": "texture",
+    "name_zh": "磨砂",
+    "name_en": "matte"
+  },
+  {
+    "id": "texture.sharp",
+    "dimension": "texture",
+    "name_zh": "锐利",
+    "name_en": "sharp"
+  },
+  {
+    "id": "texture.clean",
+    "dimension": "texture",
+    "name_zh": "干净",
+    "name_en": "clean"
+  },
+  {
+    "id": "texture.soft",
+    "dimension": "texture",
+    "name_zh": "柔焦",
+    "name_en": "soft"
+  },
+  {
+    "id": "texture.vignette",
+    "dimension": "texture",
+    "name_zh": "暗角",
+    "name_en": "vignette"
+  },
+  {
+    "id": "mood.fresh",
+    "dimension": "mood",
+    "name_zh": "清新",
+    "name_en": "fresh"
+  },
+  {
+    "id": "mood.romantic",
+    "dimension": "mood",
+    "name_zh": "浪漫",
+    "name_en": "romantic"
+  },
+  {
+    "id": "mood.melancholy",
+    "dimension": "mood",
+    "name_zh": "忧郁",
+    "name_en": "melancholy"
+  },
+  {
+    "id": "mood.nostalgic",
+    "dimension": "mood",
+    "name_zh": "怀旧",
+    "name_en": "nostalgic"
+  },
+  {
+    "id": "mood.lonely",
+    "dimension": "mood",
+    "name_zh": "孤独",
+    "name_en": "lonely"
+  },
+  {
+    "id": "mood.gentle",
+    "dimension": "mood",
+    "name_zh": "温柔",
+    "name_en": "gentle"
+  },
+  {
+    "id": "mood.dramatic",
+    "dimension": "mood",
+    "name_zh": "戏剧",
+    "name_en": "dramatic"
+  },
+  {
+    "id": "mood.calm",
+    "dimension": "mood",
+    "name_zh": "宁静",
+    "name_en": "calm"
+  },
+  {
+    "id": "mood.joyful",
+    "dimension": "mood",
+    "name_zh": "欢快",
+    "name_en": "joyful"
+  },
+  {
+    "id": "mood.mysterious",
+    "dimension": "mood",
+    "name_zh": "神秘",
+    "name_en": "mysterious"
+  },
+  {
+    "id": "mood.elegant",
+    "dimension": "mood",
+    "name_zh": "优雅",
+    "name_en": "elegant"
+  },
+  {
+    "id": "mood.airy",
+    "dimension": "mood",
+    "name_zh": "空气感",
+    "name_en": "airy"
+  },
+  {
+    "id": "mood.cozy",
+    "dimension": "mood",
+    "name_zh": "温馨",
+    "name_en": "cozy"
+  },
+  {
+    "id": "mood.energetic",
+    "dimension": "mood",
+    "name_zh": "活力",
+    "name_en": "energetic"
+  },
+  {
+    "id": "mood.cinematic",
+    "dimension": "mood",
+    "name_zh": "电影感",
+    "name_en": "cinematic"
+  },
+  {
+    "id": "mood.minimal",
+    "dimension": "mood",
+    "name_zh": "极简",
+    "name_en": "minimal"
+  },
+  {
+    "id": "light.front",
+    "dimension": "light",
+    "name_zh": "顺光",
+    "name_en": "front"
+  },
+  {
+    "id": "light.back",
+    "dimension": "light",
+    "name_zh": "逆光",
+    "name_en": "back"
+  },
+  {
+    "id": "light.side",
+    "dimension": "light",
+    "name_zh": "侧光",
+    "name_en": "side"
+  },
+  {
+    "id": "light.overcast",
+    "dimension": "light",
+    "name_zh": "阴天",
+    "name_en": "overcast"
+  },
+  {
+    "id": "light.night",
+    "dimension": "light",
+    "name_zh": "夜景",
+    "name_en": "night"
+  },
+  {
+    "id": "light.studio",
+    "dimension": "light",
+    "name_zh": "棚拍",
+    "name_en": "studio"
+  },
+  {
+    "id": "light.golden",
+    "dimension": "light",
+    "name_zh": "黄金时刻",
+    "name_en": "golden"
+  },
+  {
+    "id": "light.blue",
+    "dimension": "light",
+    "name_zh": "蓝调时刻",
+    "name_en": "blue"
+  },
+  {
+    "id": "light.hard",
+    "dimension": "light",
+    "name_zh": "硬光",
+    "name_en": "hard"
+  },
+  {
+    "id": "light.soft",
+    "dimension": "light",
+    "name_zh": "柔光",
+    "name_en": "soft"
+  },
+  {
+    "id": "light.mixed",
+    "dimension": "light",
+    "name_zh": "混合光",
+    "name_en": "mixed"
+  },
+  {
+    "id": "light.neon",
+    "dimension": "light",
+    "name_zh": "霓虹",
+    "name_en": "neon"
+  },
+  {
+    "id": "light.candle",
+    "dimension": "light",
+    "name_zh": "烛光",
+    "name_en": "candle"
+  },
+  {
+    "id": "light.window",
+    "dimension": "light",
+    "name_zh": "窗光",
+    "name_en": "window"
+  },
+  {
+    "id": "light.flash",
+    "dimension": "light",
+    "name_zh": "闪光",
+    "name_en": "flash"
+  },
+  {
+    "id": "subject.portrait",
+    "dimension": "subject",
+    "name_zh": "人像",
+    "name_en": "portrait"
+  },
+  {
+    "id": "subject.landscape",
+    "dimension": "subject",
+    "name_zh": "风光",
+    "name_en": "landscape"
+  },
+  {
+    "id": "subject.street",
+    "dimension": "subject",
+    "name_zh": "街拍",
+    "name_en": "street"
+  },
+  {
+    "id": "subject.wedding",
+    "dimension": "subject",
+    "name_zh": "婚纱",
+    "name_en": "wedding"
+  },
+  {
+    "id": "subject.food",
+    "dimension": "subject",
+    "name_zh": "美食",
+    "name_en": "food"
+  },
+  {
+    "id": "subject.product",
+    "dimension": "subject",
+    "name_zh": "商品",
+    "name_en": "product"
+  },
+  {
+    "id": "subject.architecture",
+    "dimension": "subject",
+    "name_zh": "建筑",
+    "name_en": "architecture"
+  },
+  {
+    "id": "subject.pet",
+    "dimension": "subject",
+    "name_zh": "宠物",
+    "name_en": "pet"
+  },
+  {
+    "id": "subject.fashion",
+    "dimension": "subject",
+    "name_zh": "时装",
+    "name_en": "fashion"
+  },
+  {
+    "id": "subject.travel",
+    "dimension": "subject",
+    "name_zh": "旅行",
+    "name_en": "travel"
+  },
+  {
+    "id": "subject.interior",
+    "dimension": "subject",
+    "name_zh": "室内",
+    "name_en": "interior"
+  },
+  {
+    "id": "subject.documentary",
+    "dimension": "subject",
+    "name_zh": "纪实",
+    "name_en": "documentary"
+  },
+  {
+    "id": "subject.macro",
+    "dimension": "subject",
+    "name_zh": "微距",
+    "name_en": "macro"
+  },
+  {
+    "id": "subject.car",
+    "dimension": "subject",
+    "name_zh": "汽车",
+    "name_en": "car"
+  },
+  {
+    "id": "subject.jewelry",
+    "dimension": "subject",
+    "name_zh": "珠宝",
+    "name_en": "jewelry"
+  },
+  {
+    "id": "subject.flowers",
+    "dimension": "subject",
+    "name_zh": "花卉",
+    "name_en": "flowers"
+  },
+  {
+    "id": "subject.night",
+    "dimension": "subject",
+    "name_zh": "夜景",
+    "name_en": "night"
+  },
+  {
+    "id": "subject.group",
+    "dimension": "subject",
+    "name_zh": "合影",
+    "name_en": "group"
+  },
+  {
+    "id": "season.spring",
+    "dimension": "season",
+    "name_zh": "春",
+    "name_en": "spring"
+  },
+  {
+    "id": "season.summer",
+    "dimension": "season",
+    "name_zh": "夏",
+    "name_en": "summer"
+  },
+  {
+    "id": "season.autumn",
+    "dimension": "season",
+    "name_zh": "秋",
+    "name_en": "autumn"
+  },
+  {
+    "id": "season.winter",
+    "dimension": "season",
+    "name_zh": "冬",
+    "name_en": "winter"
+  },
+  {
+    "id": "capability.global_color",
+    "dimension": "capability",
+    "name_zh": "全局调色",
+    "name_en": "global color"
+  },
+  {
+    "id": "capability.local",
+    "dimension": "capability",
+    "name_zh": "局部修图",
+    "name_en": "local"
+  },
+  {
+    "id": "capability.raw",
+    "dimension": "capability",
+    "name_zh": "RAW处理",
+    "name_en": "raw"
+  },
+  {
+    "id": "capability.grain",
+    "dimension": "capability",
+    "name_zh": "颗粒",
+    "name_en": "grain"
+  },
+  {
+    "id": "capability.sharpen",
+    "dimension": "capability",
+    "name_zh": "锐化",
+    "name_en": "sharpen"
+  },
+  {
+    "id": "capability.denoise",
+    "dimension": "capability",
+    "name_zh": "降噪",
+    "name_en": "denoise"
+  },
+  {
+    "id": "capability.mask",
+    "dimension": "capability",
+    "name_zh": "蒙版",
+    "name_en": "mask"
+  },
+  {
+    "id": "capability.layer",
+    "dimension": "capability",
+    "name_zh": "图层",
+    "name_en": "layer"
+  },
+  {
+    "id": "capability.geometry",
+    "dimension": "capability",
+    "name_zh": "几何",
+    "name_en": "geometry"
+  },
+  {
+    "id": "capability.non_ai",
+    "dimension": "capability",
+    "name_zh": "非AI",
+    "name_en": "non ai"
+  },
+  {
+    "id": "format.cube",
+    "dimension": "format",
+    "name_zh": "CUBE",
+    "name_en": "cube"
+  },
+  {
+    "id": "format.3dl",
+    "dimension": "format",
+    "name_zh": "3DL",
+    "name_en": "3dl"
+  },
+  {
+    "id": "format.hald_png",
+    "dimension": "format",
+    "name_zh": "Hald PNG",
+    "name_en": "hald png"
+  },
+  {
+    "id": "format.hald_tiff",
+    "dimension": "format",
+    "name_zh": "Hald TIFF",
+    "name_en": "hald tiff"
+  },
+  {
+    "id": "format.xmp",
+    "dimension": "format",
+    "name_zh": "XMP",
+    "name_en": "xmp"
+  },
+  {
+    "id": "format.pp3",
+    "dimension": "format",
+    "name_zh": "PP3",
+    "name_en": "pp3"
+  },
+  {
+    "id": "format.dtstyle",
+    "dimension": "format",
+    "name_zh": "DTSTYLE",
+    "name_en": "dtstyle"
+  },
+  {
+    "id": "format.atn",
+    "dimension": "format",
+    "name_zh": "ATN",
+    "name_en": "atn"
+  },
+  {
+    "id": "license.mit",
+    "dimension": "license",
+    "name_zh": "MIT",
+    "name_en": "mit"
+  },
+  {
+    "id": "license.cc0",
+    "dimension": "license",
+    "name_zh": "CC0",
+    "name_en": "cc0"
+  },
+  {
+    "id": "license.cc_by",
+    "dimension": "license",
+    "name_zh": "CC BY",
+    "name_en": "cc by"
+  },
+  {
+    "id": "license.cc_by_sa",
+    "dimension": "license",
+    "name_zh": "CC BY-SA",
+    "name_en": "cc by sa"
+  },
+  {
+    "id": "license.gpl",
+    "dimension": "license",
+    "name_zh": "GPL",
+    "name_en": "gpl"
+  },
+  {
+    "id": "license.pending",
+    "dimension": "license",
+    "name_zh": "待审计",
+    "name_en": "pending"
+  },
+  {
+    "id": "film_type.negative",
+    "dimension": "film_type",
+    "name_zh": "彩色负片",
+    "name_en": "negative"
+  },
+  {
+    "id": "film_type.reversal",
+    "dimension": "film_type",
+    "name_zh": "反转片",
+    "name_en": "reversal"
+  },
+  {
+    "id": "film_type.bw",
+    "dimension": "film_type",
+    "name_zh": "黑白胶片",
+    "name_en": "bw"
+  },
+  {
+    "id": "film_type.motion",
+    "dimension": "film_type",
+    "name_zh": "电影胶片",
+    "name_en": "motion"
+  },
+  {
+    "id": "film_type.instant",
+    "dimension": "film_type",
+    "name_zh": "即时成像",
+    "name_en": "instant"
+  },
+  {
+    "id": "film_type.digital",
+    "dimension": "film_type",
+    "name_zh": "数码模拟",
+    "name_en": "digital"
+  },
+  {
+    "id": "environment.forest",
+    "dimension": "environment",
+    "name_zh": "森林",
+    "name_en": "forest"
+  },
+  {
+    "id": "environment.sea",
+    "dimension": "environment",
+    "name_zh": "海边",
+    "name_en": "sea"
+  },
+  {
+    "id": "environment.grass",
+    "dimension": "environment",
+    "name_zh": "草地",
+    "name_en": "grass"
+  },
+  {
+    "id": "environment.snow",
+    "dimension": "environment",
+    "name_zh": "雪地",
+    "name_en": "snow"
+  },
+  {
+    "id": "environment.desert",
+    "dimension": "environment",
+    "name_zh": "沙漠",
+    "name_en": "desert"
+  },
+  {
+    "id": "environment.urban",
+    "dimension": "environment",
+    "name_zh": "城市",
+    "name_en": "urban"
+  },
+  {
+    "id": "environment.rain",
+    "dimension": "environment",
+    "name_zh": "雨天",
+    "name_en": "rain"
+  },
+  {
+    "id": "environment.indoor",
+    "dimension": "environment",
+    "name_zh": "室内",
+    "name_en": "indoor"
+  },
+  {
+    "id": "environment.outdoor",
+    "dimension": "environment",
+    "name_zh": "户外",
+    "name_en": "outdoor"
+  },
+  {
+    "id": "environment.park",
+    "dimension": "environment",
+    "name_zh": "公园",
+    "name_en": "park"
+  },
+  {
+    "id": "environment.campus",
+    "dimension": "environment",
+    "name_zh": "校园",
+    "name_en": "campus"
+  },
+  {
+    "id": "environment.cafe",
+    "dimension": "environment",
+    "name_zh": "咖啡馆",
+    "name_en": "cafe"
+  },
+  {
+    "id": "environment.mountain",
+    "dimension": "environment",
+    "name_zh": "山地",
+    "name_en": "mountain"
+  },
+  {
+    "id": "environment.lake",
+    "dimension": "environment",
+    "name_zh": "湖泊",
+    "name_en": "lake"
+  },
+  {
+    "id": "environment.garden",
+    "dimension": "environment",
+    "name_zh": "花园",
+    "name_en": "garden"
+  },
+  {
+    "id": "environment.temple",
+    "dimension": "environment",
+    "name_zh": "古建",
+    "name_en": "temple"
+  },
+  {
+    "id": "environment.market",
+    "dimension": "environment",
+    "name_zh": "集市",
+    "name_en": "market"
+  },
+  {
+    "id": "environment.beach",
+    "dimension": "environment",
+    "name_zh": "沙滩",
+    "name_en": "beach"
+  },
+  {
+    "id": "environment.river",
+    "dimension": "environment",
+    "name_zh": "河流",
+    "name_en": "river"
+  },
+  {
+    "id": "environment.studio",
+    "dimension": "environment",
+    "name_zh": "摄影棚",
+    "name_en": "studio"
+  },
+  {
+    "id": "process.curve",
+    "dimension": "process",
+    "name_zh": "曲线",
+    "name_en": "curve"
+  },
+  {
+    "id": "process.hsl",
+    "dimension": "process",
+    "name_zh": "HSL",
+    "name_en": "hsl"
+  },
+  {
+    "id": "process.white_balance",
+    "dimension": "process",
+    "name_zh": "白平衡",
+    "name_en": "white balance"
+  },
+  {
+    "id": "process.exposure",
+    "dimension": "process",
+    "name_zh": "曝光",
+    "name_en": "exposure"
+  },
+  {
+    "id": "process.color_grade",
+    "dimension": "process",
+    "name_zh": "色彩分级",
+    "name_en": "color grade"
+  },
+  {
+    "id": "process.lut",
+    "dimension": "process",
+    "name_zh": "LUT",
+    "name_en": "lut"
+  },
+  {
+    "id": "process.channel_mix",
+    "dimension": "process",
+    "name_zh": "通道混合",
+    "name_en": "channel mix"
+  },
+  {
+    "id": "process.split_tone",
+    "dimension": "process",
+    "name_zh": "分离色调",
+    "name_en": "split tone"
+  },
+  {
+    "id": "process.tone_map",
+    "dimension": "process",
+    "name_zh": "色调映射",
+    "name_en": "tone map"
+  },
+  {
+    "id": "process.icc",
+    "dimension": "process",
+    "name_zh": "ICC管理",
+    "name_en": "icc"
+  },
+  {
+    "id": "process.sharpen",
+    "dimension": "process",
+    "name_zh": "锐化",
+    "name_en": "sharpen"
+  },
+  {
+    "id": "process.denoise",
+    "dimension": "process",
+    "name_zh": "降噪",
+    "name_en": "denoise"
+  },
+  {
+    "id": "process.bloom",
+    "dimension": "process",
+    "name_zh": "高光扩散",
+    "name_en": "bloom"
+  },
+  {
+    "id": "era.1920s",
+    "dimension": "era",
+    "name_zh": "二十年代",
+    "name_en": "1920s"
+  },
+  {
+    "id": "era.1930s",
+    "dimension": "era",
+    "name_zh": "三十年代",
+    "name_en": "1930s"
+  },
+  {
+    "id": "era.1940s",
+    "dimension": "era",
+    "name_zh": "四十年代",
+    "name_en": "1940s"
+  },
+  {
+    "id": "era.1950s",
+    "dimension": "era",
+    "name_zh": "五十年代",
+    "name_en": "1950s"
+  },
+  {
+    "id": "era.1960s",
+    "dimension": "era",
+    "name_zh": "六十年代",
+    "name_en": "1960s"
+  },
+  {
+    "id": "era.1970s",
+    "dimension": "era",
+    "name_zh": "七十年代",
+    "name_en": "1970s"
+  },
+  {
+    "id": "era.1980s",
+    "dimension": "era",
+    "name_zh": "八十年代",
+    "name_en": "1980s"
+  },
+  {
+    "id": "era.1990s",
+    "dimension": "era",
+    "name_zh": "九十年代",
+    "name_en": "1990s"
+  },
+  {
+    "id": "era.2000s",
+    "dimension": "era",
+    "name_zh": "千禧年代",
+    "name_en": "2000s"
+  },
+  {
+    "id": "era.2010s",
+    "dimension": "era",
+    "name_zh": "二零一零年代",
+    "name_en": "2010s"
+  },
+  {
+    "id": "use.social",
+    "dimension": "use",
+    "name_zh": "社交媒体",
+    "name_en": "social"
+  },
+  {
+    "id": "use.print",
+    "dimension": "use",
+    "name_zh": "打印",
+    "name_en": "print"
+  },
+  {
+    "id": "use.editorial",
+    "dimension": "use",
+    "name_zh": "杂志",
+    "name_en": "editorial"
+  },
+  {
+    "id": "use.album",
+    "dimension": "use",
+    "name_zh": "相册",
+    "name_en": "album"
+  },
+  {
+    "id": "use.web",
+    "dimension": "use",
+    "name_zh": "网页",
+    "name_en": "web"
+  },
+  {
+    "id": "use.video",
+    "dimension": "use",
+    "name_zh": "视频",
+    "name_en": "video"
+  },
+  {
+    "id": "use.proof",
+    "dimension": "use",
+    "name_zh": "样片",
+    "name_en": "proof"
+  },
+  {
+    "id": "use.archive",
+    "dimension": "use",
+    "name_zh": "归档",
+    "name_en": "archive"
+  }
+]

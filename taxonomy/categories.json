@@ -1,0 +1,848 @@
+[
+  {
+    "id": "japanese",
+    "name_zh": "日系写真",
+    "name_en": "Japanese",
+    "parent": null
+  },
+  {
+    "id": "japanese.fresh",
+    "name_zh": "清新",
+    "name_en": "Fresh",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.mori",
+    "name_zh": "森系",
+    "name_en": "Forest",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.airy",
+    "name_zh": "空气感",
+    "name_en": "Airy",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.campus",
+    "name_zh": "校园",
+    "name_en": "Campus",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.summer",
+    "name_zh": "夏日汽水",
+    "name_en": "Summer Soda",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.sakura",
+    "name_zh": "樱花",
+    "name_en": "Cherry Blossom",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.magazine",
+    "name_zh": "日杂",
+    "name_en": "Magazine",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.blue",
+    "name_zh": "日系蓝调",
+    "name_en": "Blue",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.nostalgia",
+    "name_zh": "日系怀旧",
+    "name_en": "Nostalgia",
+    "parent": "japanese"
+  },
+  {
+    "id": "japanese.pastel",
+    "name_zh": "淡彩胶片",
+    "name_en": "Pastel",
+    "parent": "japanese"
+  },
+  {
+    "id": "korean",
+    "name_zh": "韩系写真",
+    "name_en": "Korean",
+    "parent": null
+  },
+  {
+    "id": "korean.cream",
+    "name_zh": "奶油",
+    "name_en": "Cream",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.drama",
+    "name_zh": "韩剧",
+    "name_en": "Drama",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.gray",
+    "name_zh": "高级灰",
+    "name_en": "Neutral Gray",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.studio",
+    "name_zh": "棚拍",
+    "name_en": "Studio",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.editorial",
+    "name_zh": "杂志",
+    "name_en": "Editorial",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.cool",
+    "name_zh": "冷调肤色",
+    "name_en": "Cool Skin",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.clear",
+    "name_zh": "清透",
+    "name_en": "Clear",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.apricot",
+    "name_zh": "暖杏",
+    "name_en": "Apricot",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.wedding",
+    "name_zh": "婚纱",
+    "name_en": "Wedding",
+    "parent": "korean"
+  },
+  {
+    "id": "korean.nude",
+    "name_zh": "裸色",
+    "name_en": "Nude",
+    "parent": "korean"
+  },
+  {
+    "id": "vintage",
+    "name_zh": "复古写真",
+    "name_en": "Vintage",
+    "parent": null
+  },
+  {
+    "id": "vintage.hong_kong",
+    "name_zh": "港风",
+    "name_en": "Hong Kong",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.french",
+    "name_zh": "法式",
+    "name_en": "French",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.american",
+    "name_zh": "美式",
+    "name_en": "American",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.old_photo",
+    "name_zh": "老照片",
+    "name_en": "Old Photo",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.ccd",
+    "name_zh": "CCD",
+    "name_en": "CCD",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.y2k",
+    "name_zh": "千禧年",
+    "name_en": "Y2K",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.showa",
+    "name_zh": "昭和",
+    "name_en": "Showa",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.oil",
+    "name_zh": "欧式油画",
+    "name_en": "Oil Painting",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.coffee",
+    "name_zh": "复古咖啡",
+    "name_en": "Coffee",
+    "parent": "vintage"
+  },
+  {
+    "id": "vintage.instant",
+    "name_zh": "拍立得",
+    "name_en": "Instant",
+    "parent": "vintage"
+  },
+  {
+    "id": "cinematic",
+    "name_zh": "电影质感",
+    "name_en": "Cinematic",
+    "parent": null
+  },
+  {
+    "id": "cinematic.teal_orange",
+    "name_zh": "青橙",
+    "name_en": "Teal Orange",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.black_gold",
+    "name_zh": "黑金",
+    "name_en": "Black Gold",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.blue",
+    "name_zh": "蓝调",
+    "name_en": "Blue",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.neon",
+    "name_zh": "霓虹",
+    "name_en": "Neon",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.cold",
+    "name_zh": "冷峻",
+    "name_en": "Cold",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.amber",
+    "name_zh": "暖黄",
+    "name_en": "Amber",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.wasteland",
+    "name_zh": "废土",
+    "name_en": "Wasteland",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.cyberpunk",
+    "name_zh": "赛博朋克",
+    "name_en": "Cyberpunk",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.low_key",
+    "name_zh": "低调电影",
+    "name_en": "Low Key",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.bleach",
+    "name_zh": "漂白旁路",
+    "name_en": "Bleach Bypass",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.negative",
+    "name_zh": "电影负片",
+    "name_en": "Motion Picture Negative",
+    "parent": "cinematic"
+  },
+  {
+    "id": "cinematic.noir",
+    "name_zh": "黑色电影",
+    "name_en": "Noir",
+    "parent": "cinematic"
+  },
+  {
+    "id": "seasonal",
+    "name_zh": "季节主题",
+    "name_en": "Seasonal",
+    "parent": null
+  },
+  {
+    "id": "seasonal.spring",
+    "name_zh": "春日嫩绿",
+    "name_en": "Spring Green",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.flowers",
+    "name_zh": "春日花海",
+    "name_en": "Spring Flowers",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.summer",
+    "name_zh": "夏日清凉",
+    "name_en": "Cool Summer",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.sea",
+    "name_zh": "夏日海风",
+    "name_en": "Sea Breeze",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.ginkgo",
+    "name_zh": "银杏",
+    "name_en": "Ginkgo",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.maple",
+    "name_zh": "红枫",
+    "name_en": "Maple",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.autumn",
+    "name_zh": "深秋",
+    "name_en": "Late Autumn",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.snow",
+    "name_zh": "冬雪",
+    "name_en": "Snow",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.winter",
+    "name_zh": "冬日冷调",
+    "name_en": "Winter Cool",
+    "parent": "seasonal"
+  },
+  {
+    "id": "seasonal.four_seasons",
+    "name_zh": "四季纪实",
+    "name_en": "Four Seasons",
+    "parent": "seasonal"
+  },
+  {
+    "id": "festival",
+    "name_zh": "节日主题",
+    "name_en": "Festival",
+    "parent": null
+  },
+  {
+    "id": "festival.christmas",
+    "name_zh": "圣诞暖光",
+    "name_en": "Christmas Warm",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.christmas_snow",
+    "name_zh": "圣诞雪夜",
+    "name_en": "Christmas Snow",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.spring_festival",
+    "name_zh": "春节",
+    "name_en": "Chinese New Year",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.new_year",
+    "name_zh": "元旦",
+    "name_en": "New Year",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.valentine",
+    "name_zh": "情人节",
+    "name_en": "Valentine",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.mid_autumn",
+    "name_zh": "中秋",
+    "name_en": "Mid Autumn",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.lantern",
+    "name_zh": "元宵",
+    "name_en": "Lantern Festival",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.halloween",
+    "name_zh": "万圣节",
+    "name_en": "Halloween",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.birthday",
+    "name_zh": "生日",
+    "name_en": "Birthday",
+    "parent": "festival"
+  },
+  {
+    "id": "festival.fireworks",
+    "name_zh": "烟花",
+    "name_en": "Fireworks",
+    "parent": "festival"
+  },
+  {
+    "id": "chinese",
+    "name_zh": "中式审美",
+    "name_en": "Chinese",
+    "parent": null
+  },
+  {
+    "id": "chinese.hanfu",
+    "name_zh": "汉服",
+    "name_en": "Hanfu",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.song",
+    "name_zh": "宋式",
+    "name_en": "Song",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.tang",
+    "name_zh": "唐风",
+    "name_en": "Tang",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.ming",
+    "name_zh": "明制",
+    "name_en": "Ming",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.republic",
+    "name_zh": "民国",
+    "name_en": "Republic",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.ink",
+    "name_zh": "水墨",
+    "name_en": "Ink",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.new_chinese",
+    "name_zh": "新中式",
+    "name_en": "Modern Chinese",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.dunhuang",
+    "name_zh": "敦煌",
+    "name_en": "Dunhuang",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.oriental_oil",
+    "name_zh": "东方油画",
+    "name_en": "Oriental Oil",
+    "parent": "chinese"
+  },
+  {
+    "id": "chinese.jiangnan",
+    "name_zh": "江南烟雨",
+    "name_en": "Jiangnan Mist",
+    "parent": "chinese"
+  },
+  {
+    "id": "film",
+    "name_zh": "经典胶片",
+    "name_en": "Film",
+    "parent": null
+  },
+  {
+    "id": "film.kodak",
+    "name_zh": "柯达",
+    "name_en": "Kodak",
+    "parent": "film"
+  },
+  {
+    "id": "film.fuji",
+    "name_zh": "富士",
+    "name_en": "Fujifilm",
+    "parent": "film"
+  },
+  {
+    "id": "film.agfa",
+    "name_zh": "爱克发",
+    "name_en": "Agfa",
+    "parent": "film"
+  },
+  {
+    "id": "film.ilford",
+    "name_zh": "伊尔福",
+    "name_en": "Ilford",
+    "parent": "film"
+  },
+  {
+    "id": "film.cinestill",
+    "name_zh": "CineStill",
+    "name_en": "CineStill",
+    "parent": "film"
+  },
+  {
+    "id": "film.polaroid",
+    "name_zh": "宝丽来",
+    "name_en": "Polaroid",
+    "parent": "film"
+  },
+  {
+    "id": "film.lomo",
+    "name_zh": "洛莫",
+    "name_en": "Lomography",
+    "parent": "film"
+  },
+  {
+    "id": "film.konica",
+    "name_zh": "柯尼卡",
+    "name_en": "Konica",
+    "parent": "film"
+  },
+  {
+    "id": "film.orwo",
+    "name_zh": "ORWO",
+    "name_en": "ORWO",
+    "parent": "film"
+  },
+  {
+    "id": "film.foma",
+    "name_zh": "福马",
+    "name_en": "Fomapan",
+    "parent": "film"
+  },
+  {
+    "id": "landscape",
+    "name_zh": "自然风光",
+    "name_en": "Landscape",
+    "parent": null
+  },
+  {
+    "id": "landscape.forest",
+    "name_zh": "森林",
+    "name_en": "Forest",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.sea",
+    "name_zh": "海边",
+    "name_en": "Sea",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.grassland",
+    "name_zh": "草原",
+    "name_en": "Grassland",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.snow_mountain",
+    "name_zh": "雪山",
+    "name_en": "Snow Mountain",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.desert",
+    "name_zh": "沙漠",
+    "name_en": "Desert",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.stars",
+    "name_zh": "星空",
+    "name_en": "Stars",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.sunrise",
+    "name_zh": "日出",
+    "name_en": "Sunrise",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.sunset",
+    "name_zh": "日落",
+    "name_en": "Sunset",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.blue_hour",
+    "name_zh": "蓝调时刻",
+    "name_en": "Blue Hour",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.clouds",
+    "name_zh": "云海",
+    "name_en": "Cloud Sea",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.flowers",
+    "name_zh": "花卉",
+    "name_en": "Flowers",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.lake",
+    "name_zh": "湖泊",
+    "name_en": "Lake",
+    "parent": "landscape"
+  },
+  {
+    "id": "landscape.mountains",
+    "name_zh": "山川",
+    "name_en": "Mountains",
+    "parent": "landscape"
+  },
+  {
+    "id": "street",
+    "name_zh": "城市街拍",
+    "name_en": "Street",
+    "parent": null
+  },
+  {
+    "id": "street.documentary",
+    "name_zh": "纪实",
+    "name_en": "Documentary",
+    "parent": "street"
+  },
+  {
+    "id": "street.night",
+    "name_zh": "夜景",
+    "name_en": "Night",
+    "parent": "street"
+  },
+  {
+    "id": "street.architecture",
+    "name_zh": "建筑",
+    "name_en": "Architecture",
+    "parent": "street"
+  },
+  {
+    "id": "street.rain",
+    "name_zh": "雨天",
+    "name_en": "Rain",
+    "parent": "street"
+  },
+  {
+    "id": "street.blue",
+    "name_zh": "城市蓝调",
+    "name_en": "Urban Blue",
+    "parent": "street"
+  },
+  {
+    "id": "street.metro",
+    "name_zh": "地铁",
+    "name_en": "Metro",
+    "parent": "street"
+  },
+  {
+    "id": "street.cafe",
+    "name_zh": "咖啡馆",
+    "name_en": "Cafe",
+    "parent": "street"
+  },
+  {
+    "id": "street.life",
+    "name_zh": "都市生活",
+    "name_en": "Urban Life",
+    "parent": "street"
+  },
+  {
+    "id": "street.industrial",
+    "name_zh": "工业风",
+    "name_en": "Industrial",
+    "parent": "street"
+  },
+  {
+    "id": "street.travel",
+    "name_zh": "旅行纪实",
+    "name_en": "Travel",
+    "parent": "street"
+  },
+  {
+    "id": "commercial",
+    "name_zh": "商业摄影",
+    "name_en": "Commercial",
+    "parent": null
+  },
+  {
+    "id": "commercial.wedding",
+    "name_zh": "婚纱",
+    "name_en": "Wedding",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.ceremony",
+    "name_zh": "婚礼",
+    "name_en": "Ceremony",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.food",
+    "name_zh": "美食",
+    "name_en": "Food",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.product",
+    "name_zh": "商品",
+    "name_en": "Product",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.ecommerce",
+    "name_zh": "电商",
+    "name_en": "Ecommerce",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.interior",
+    "name_zh": "室内",
+    "name_en": "Interior",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.fashion",
+    "name_zh": "时装",
+    "name_en": "Fashion",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.headshot",
+    "name_zh": "职业形象",
+    "name_en": "Headshot",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.portrait",
+    "name_zh": "商业人像",
+    "name_en": "Portrait",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.car",
+    "name_zh": "汽车",
+    "name_en": "Car",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.jewelry",
+    "name_zh": "珠宝",
+    "name_en": "Jewelry",
+    "parent": "commercial"
+  },
+  {
+    "id": "commercial.pet",
+    "name_zh": "宠物",
+    "name_en": "Pet",
+    "parent": "commercial"
+  },
+  {
+    "id": "effects",
+    "name_zh": "特殊质感",
+    "name_en": "Special Effects",
+    "parent": null
+  },
+  {
+    "id": "effects.mono",
+    "name_zh": "黑白",
+    "name_en": "Monochrome",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.soft",
+    "name_zh": "柔光",
+    "name_en": "Soft Focus",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.dream",
+    "name_zh": "梦幻",
+    "name_en": "Dream",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.faded",
+    "name_zh": "褪色",
+    "name_en": "Faded",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.infrared",
+    "name_zh": "红外",
+    "name_en": "Infrared",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.cross",
+    "name_zh": "交叉冲洗",
+    "name_en": "Cross Process",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.grain",
+    "name_zh": "胶片颗粒",
+    "name_en": "Grain",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.halation",
+    "name_zh": "光晕",
+    "name_en": "Halation",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.leak",
+    "name_zh": "漏光",
+    "name_en": "Light Leak",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.vignette",
+    "name_zh": "暗角",
+    "name_en": "Vignette",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.duotone",
+    "name_zh": "双色调",
+    "name_en": "Duotone",
+    "parent": "effects"
+  },
+  {
+    "id": "effects.oil",
+    "name_zh": "油画",
+    "name_en": "Oil Painting",
+    "parent": "effects"
+  }
+]

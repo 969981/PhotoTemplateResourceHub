@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "branch": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "method": {
+        "enum": [
+          "git",
+          "http",
+          "generator"
+        ]
+      },
+      "formats": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "cube",
+            "3dl",
+            "hald_png",
+            "hald_tiff",
+            "xmp",
+            "pp3",
+            "dtstyle",
+            "atn"
+          ]
+        },
+        "uniqueItems": true
+      },
+      "license_status": {
+        "enum": [
+          "pending_review",
+          "verified",
+          "rejected"
+        ]
+      },
+      "redistribution_allowed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "url",
+      "branch",
+      "method",
+      "formats",
+      "license_status",
+      "redistribution_allowed"
+    ]
+  },
+  "uniqueItems": true
+}

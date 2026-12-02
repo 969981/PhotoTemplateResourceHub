@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "name_zh": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name_en": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description_zh": {
+      "type": "string",
+      "minLength": 1
+    },
+    "primary_category": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "uniqueItems": true
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      },
+      "uniqueItems": true
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "format": {
+            "enum": [
+              "cube",
+              "3dl",
+              "hald_png",
+              "hald_tiff",
+              "xmp",
+              "pp3",
+              "dtstyle",
+              "atn"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input_color_space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output_color_space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "source_revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "license_spdx": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "license_evidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "license_status": {
+            "enum": [
+              "pending_review",
+              "verified",
+              "rejected"
+            ]
+          },
+          "redistribution_allowed": {
+            "type": "boolean"
+          },
+          "render_validated": {
+            "type": "boolean"
+          },
+          "requires_ai": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "format",
+          "path",
+          "sha256",
+          "input_color_space",
+          "output_color_space",
+          "source_id",
+          "source_revision",
+          "source_path",
+          "license_spdx",
+          "license_evidence",
+          "license_status",
+          "redistribution_allowed",
+          "render_validated",
+          "requires_ai"
+        ]
+      },
+      "minItems": 1
+    },
+    "default_strength": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "name_zh",
+    "name_en",
+    "primary_category",
+    "categories",
+    "tags",
+    "variants",
+    "default_strength"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "revision": "e35e2ffef5953c054290fd082237da9de48a6f6b",
+  "recipes": 25,
+  "generated_luts": 75,
+  "unique_sha256": 75,
+  "unit_tests": 5,
+  "validate_run": 46883502839,
+  "site_run": 46883502873,
+  "e2e": {
+    "run": 46883502836,
+    "status": "failed",
+    "reason": "Playwright 1.51.1 Chromium unsupported on Ubuntu 26.04"
+  }
+}

@@ -10,7 +10,7 @@ test('metadata search and local recipe image preview',async({page})=>{
  const bytes=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=4;c.height=4;const ctx=c.getContext('2d');ctx.fillStyle='#806040';ctx.fillRect(0,0,4,4);return Array.from(atob(c.toDataURL('image/png').split(',')[1]),x=>x.charCodeAt(0))});
  await page.locator('#photo').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(bytes)});
  await expect(page.locator('#previewStatus')).toContainText('已加载照片');
- await page.locator('#recipe').selectOption('japanese-fresh');
+ await page.locator('#recipe').selectOption('japanese-fresh-v2');
  await expect(page.locator('#previewStatus')).toContainText('33³ LUT');
  const pixel=async id=>page.locator(id).evaluate(c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data));
  const before=await pixel('#before');await expect.poll(()=>pixel('#after')).not.toEqual(before);

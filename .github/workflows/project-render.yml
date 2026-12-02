@@ -1,0 +1,31 @@
+name: Project recipe real-photo regression
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'recipes/**'
+      - 'site/recipe-core.mjs'
+      - 'scripts/render_project_recipes.py'
+      - '.github/workflows/project-render.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow==11.3.0 numpy==2.2.6
+      - run: node scripts/generate_recipes.mjs
+      - run: python scripts/render_project_recipes.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project-recipe-render-report
+          path: build/project-render-report.json
+          if-no-files-found: error

@@ -775,6 +775,558 @@
       "output_color_space": "sRGB",
       "authoring_status": "project_authored_experimental",
       "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-fresh-v2",
+      "name_zh": "日系清新·肤色保护",
+      "name_en": "Japanese Fresh Plus",
+      "category": "japanese.fresh",
+      "parameters": {
+        "exposure": 0.14,
+        "contrast": 0.86,
+        "saturation": 0.83,
+        "lift": 0.035,
+        "gain": [
+          1.02,
+          1.015,
+          0.99
+        ],
+        "shadows": [
+          0,
+          0.015,
+          0.008
+        ],
+        "highlights": [
+          0.012,
+          0.008,
+          0
+        ],
+        "skin_protection": 0.66,
+        "hsl": [
+          {
+            "center": 110,
+            "width": 65,
+            "hue": -9,
+            "saturation": -0.23,
+            "lightness": 0.045
+          },
+          {
+            "center": 55,
+            "width": 28,
+            "hue": 0,
+            "saturation": -0.12,
+            "lightness": 0.02
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.025
+            ],
+            [
+              0.25,
+              0.27
+            ],
+            [
+              0.7,
+              0.75
+            ],
+            [
+              1,
+              0.985
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "japanese-fresh"
+    },
+    {
+      "id": "korean-cream-v2",
+      "name_zh": "韩系奶油·柔和肤色",
+      "name_en": "Cream Portrait Plus",
+      "category": "korean.cream",
+      "parameters": {
+        "exposure": 0.17,
+        "contrast": 0.82,
+        "saturation": 0.76,
+        "lift": 0.045,
+        "gain": [
+          1.035,
+          1.01,
+          0.95
+        ],
+        "shadows": [
+          0.012,
+          0.006,
+          -0.006
+        ],
+        "highlights": [
+          0.03,
+          0.016,
+          -0.009
+        ],
+        "skin_protection": 0.8,
+        "hsl": [
+          {
+            "center": 55,
+            "width": 45,
+            "hue": -6,
+            "saturation": -0.24,
+            "lightness": 0.055
+          },
+          {
+            "center": 115,
+            "width": 60,
+            "hue": 0,
+            "saturation": -0.35,
+            "lightness": 0.025
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.035
+            ],
+            [
+              0.25,
+              0.28
+            ],
+            [
+              0.7,
+              0.76
+            ],
+            [
+              1,
+              0.98
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "korean-cream"
+    },
+    {
+      "id": "vintage-hk-v2",
+      "name_zh": "港风复古·分区色彩",
+      "name_en": "Hong Kong Retro Plus",
+      "category": "vintage.hong_kong",
+      "parameters": {
+        "exposure": -0.05,
+        "contrast": 1.17,
+        "saturation": 0.93,
+        "lift": 0.016,
+        "gain": [
+          1.04,
+          1.015,
+          0.86
+        ],
+        "shadows": [
+          -0.025,
+          0.035,
+          0.018
+        ],
+        "highlights": [
+          0.045,
+          0.022,
+          -0.025
+        ],
+        "skin_protection": 0.55,
+        "hsl": [
+          {
+            "center": 130,
+            "width": 60,
+            "hue": -15,
+            "saturation": 0.12,
+            "lightness": -0.02
+          },
+          {
+            "center": 0,
+            "width": 35,
+            "hue": 2,
+            "saturation": 0.18,
+            "lightness": -0.015
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.012
+            ],
+            [
+              0.25,
+              0.21
+            ],
+            [
+              0.7,
+              0.77
+            ],
+            [
+              1,
+              0.99
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "vintage-hk"
+    },
+    {
+      "id": "cinematic-teal-v2",
+      "name_zh": "青橙电影·肤色保护",
+      "name_en": "Teal Orange Plus",
+      "category": "cinematic.teal_orange",
+      "parameters": {
+        "exposure": -0.04,
+        "contrast": 1.12,
+        "saturation": 0.92,
+        "lift": 0.018,
+        "gain": [
+          1.025,
+          1,
+          0.96
+        ],
+        "shadows": [
+          -0.045,
+          0.035,
+          0.055
+        ],
+        "highlights": [
+          0.065,
+          0.014,
+          -0.045
+        ],
+        "skin_protection": 0.72,
+        "hsl": [
+          {
+            "center": 190,
+            "width": 65,
+            "hue": -10,
+            "saturation": 0.2,
+            "lightness": -0.025
+          },
+          {
+            "center": 30,
+            "width": 35,
+            "hue": 4,
+            "saturation": 0.12,
+            "lightness": 0.015
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.01
+            ],
+            [
+              0.25,
+              0.2
+            ],
+            [
+              0.7,
+              0.74
+            ],
+            [
+              1,
+              0.985
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "cinematic-teal"
+    },
+    {
+      "id": "seasonal-ginkgo-v2",
+      "name_zh": "秋日银杏·金黄分区",
+      "name_en": "Golden Ginkgo Plus",
+      "category": "seasonal.ginkgo",
+      "parameters": {
+        "exposure": 0.07,
+        "contrast": 1.03,
+        "saturation": 0.92,
+        "lift": 0.025,
+        "gain": [
+          1.07,
+          1.035,
+          0.86
+        ],
+        "shadows": [
+          0.008,
+          0.004,
+          -0.016
+        ],
+        "highlights": [
+          0.06,
+          0.035,
+          -0.045
+        ],
+        "skin_protection": 0.75,
+        "hsl": [
+          {
+            "center": 65,
+            "width": 42,
+            "hue": -13,
+            "saturation": 0.22,
+            "lightness": 0.025
+          },
+          {
+            "center": 120,
+            "width": 42,
+            "hue": -30,
+            "saturation": -0.08,
+            "lightness": 0.005
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.02
+            ],
+            [
+              0.25,
+              0.255
+            ],
+            [
+              0.7,
+              0.755
+            ],
+            [
+              1,
+              0.99
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "seasonal-ginkgo"
+    },
+    {
+      "id": "festival-christmas-v2",
+      "name_zh": "圣诞暖光·红绿分区",
+      "name_en": "Christmas Lights Plus",
+      "category": "festival.christmas",
+      "parameters": {
+        "exposure": -0.06,
+        "contrast": 1.09,
+        "saturation": 0.92,
+        "lift": 0.018,
+        "gain": [
+          1.07,
+          1.01,
+          0.88
+        ],
+        "shadows": [
+          0.005,
+          0.006,
+          -0.005
+        ],
+        "highlights": [
+          0.07,
+          0.03,
+          -0.035
+        ],
+        "skin_protection": 0.65,
+        "hsl": [
+          {
+            "center": 0,
+            "width": 35,
+            "hue": 0,
+            "saturation": 0.18,
+            "lightness": 0.02
+          },
+          {
+            "center": 125,
+            "width": 50,
+            "hue": -8,
+            "saturation": 0.12,
+            "lightness": -0.02
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.015
+            ],
+            [
+              0.25,
+              0.225
+            ],
+            [
+              0.7,
+              0.76
+            ],
+            [
+              1,
+              0.985
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "festival-christmas"
+    },
+    {
+      "id": "chinese-jiangnan-v2",
+      "name_zh": "江南烟雨·青灰淡彩",
+      "name_en": "Jiangnan Mist Plus",
+      "category": "chinese.jiangnan",
+      "parameters": {
+        "exposure": 0.1,
+        "contrast": 0.76,
+        "saturation": 0.54,
+        "lift": 0.055,
+        "gain": [
+          0.98,
+          1.015,
+          1.01
+        ],
+        "shadows": [
+          0.004,
+          0.018,
+          0.021
+        ],
+        "highlights": [
+          0.01,
+          0.017,
+          0.012
+        ],
+        "skin_protection": 0.5,
+        "hsl": [
+          {
+            "center": 130,
+            "width": 65,
+            "hue": 8,
+            "saturation": -0.28,
+            "lightness": 0.035
+          },
+          {
+            "center": 200,
+            "width": 50,
+            "hue": 0,
+            "saturation": -0.18,
+            "lightness": 0.02
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.05
+            ],
+            [
+              0.25,
+              0.29
+            ],
+            [
+              0.7,
+              0.73
+            ],
+            [
+              1,
+              0.97
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "chinese-jiangnan"
+    },
+    {
+      "id": "commercial-food-v2",
+      "name_zh": "暖色美食·暖色分区",
+      "name_en": "Warm Food Plus",
+      "category": "commercial.food",
+      "parameters": {
+        "exposure": 0.08,
+        "contrast": 1.03,
+        "saturation": 1.04,
+        "lift": 0.014,
+        "gain": [
+          1.055,
+          1.02,
+          0.93
+        ],
+        "shadows": [
+          0.008,
+          0.005,
+          -0.008
+        ],
+        "highlights": [
+          0.04,
+          0.02,
+          -0.01
+        ],
+        "skin_protection": 0,
+        "hsl": [
+          {
+            "center": 40,
+            "width": 45,
+            "hue": -3,
+            "saturation": 0.15,
+            "lightness": 0.035
+          },
+          {
+            "center": 120,
+            "width": 50,
+            "hue": 0,
+            "saturation": -0.13,
+            "lightness": 0
+          }
+        ],
+        "curves": {
+          "all": [
+            [
+              0,
+              0.012
+            ],
+            [
+              0.25,
+              0.24
+            ],
+            [
+              0.7,
+              0.76
+            ],
+            [
+              1,
+              0.99
+            ]
+          ]
+        }
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending",
+      "derived_from_project_recipe": "commercial-food"
     }
   ]
 }

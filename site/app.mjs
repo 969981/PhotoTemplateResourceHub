@@ -1,4 +1,5 @@
 import {filterRows,parseCube,applyPixel} from './core.mjs';
+import {generateRecipe} from './recipe-core.mjs';
 const $=id=>document.getElementById(id), el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 let rows=[],cats={},tags={},aliases={},limit=48;
 function option(id,value,name){const x=el('option',name);x.value=value;$(id).append(x)}
@@ -29,15 +30,17 @@ try{
  for(const t of data.tags)option('tag',t.id,t.name_zh);
  display();
 }catch(e){$('count').textContent='资源索引加载失败：'+e.message+'。请先运行构建脚本。'}
-let lut=null,original=null,frame=0;
+let lut=null,original=null,frame=0,recipes=[];
+try {const response=await fetch('data/recipes.json');if(!response.ok)throw Error('配方加载失败');recipes=(await response.json()).recipes;for(const r of recipes)option('recipe',r.id,r.name_zh+' · '+r.name_en)} catch(e){$('previewStatus').textContent=e.message}
+$('recipe').addEventListener('change',()=>{try{const r=recipes.find(x=>x.id===$('recipe').value);lut=r?generateRecipe(r,33):null;$('cube').value='';schedule()}catch(e){$('previewStatus').textContent=e.message}});
 function render(){
  if(!original)return;
  const strength=Number($('strength').value)/100;$('strengthValue').value=Math.round(strength*100)+'%';
  const target=$('after');target.width=original.width;target.height=original.height;const ctx=target.getContext('2d'),output=ctx.createImageData(original.width,original.height);output.data.set(original.data);
  if(lut)for(let i=0;i<output.data.length;i+=4){const rgb=[original.data[i]/255,original.data[i+1]/255,original.data[i+2]/255],v=applyPixel(lut,rgb,strength);for(let c=0;c<3;c++)output.data[i+c]=Math.round(255*v[c]);}
- ctx.putImageData(output,0,0);$('previewStatus').textContent=lut?'已应用 '+lut.n+'³ LUT；本地显示 sRGB 假设。':'已加载照片，请选择 CUBE。';
+ ctx.putImageData(output,0,0);$('previewStatus').textContent=lut?'已应用 '+lut.n+'³ LUT；本地显示 sRGB 假设。':'已加载照片，请选择自主配方或 CUBE。';
 }
 function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(render)}
 $('strength').addEventListener('input',()=>{$('strengthValue').value=$('strength').value+'%';schedule()});
 $('photo').addEventListener('change',async()=>{try{const f=$('photo').files[0];if(!f)return;if(f.size>40*1024*1024)throw Error('照片超过 40 MiB');const im=await createImageBitmap(f);const factor=Math.min(1,512/Math.max(im.width,im.height)),c=$('before');c.width=Math.max(1,Math.round(im.width*factor));c.height=Math.max(1,Math.round(im.height*factor));const ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height);im.close();original=ctx.getImageData(0,0,c.width,c.height);schedule()}catch(e){$('previewStatus').textContent=e.message}});
-$('cube').addEventListener('change',async()=>{try{const f=$('cube').files[0];if(!f)return;if(f.size>40*1024*1024)throw Error('CUBE 超过 40 MiB');lut=parseCube(await f.text());$('previewStatus').textContent='已读取 '+lut.n+'³ LUT';schedule()}catch(e){lut=null;$('previewStatus').textContent=e.message}});
+$('cube').addEventListener('change',async()=>{try{const f=$('cube').files[0];if(!f)return;if(f.size>40*1024*1024)throw Error('CUBE 超过 40 MiB');lut=parseCube(await f.text());$('recipe').value='';$('previewStatus').textContent='已读取 '+lut.n+'³ LUT';schedule()}catch(e){lut=null;$('previewStatus').textContent=e.message}});

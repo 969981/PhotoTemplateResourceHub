@@ -1,0 +1,780 @@
+{
+  "schema_version": "1.0.0",
+  "recipes": [
+    {
+      "id": "japanese-fresh",
+      "name_zh": "日系清新",
+      "name_en": "Japanese Fresh",
+      "category": "japanese.fresh",
+      "parameters": {
+        "exposure": 0.14,
+        "contrast": 0.86,
+        "saturation": 0.83,
+        "lift": 0.035,
+        "gain": [
+          1.02,
+          1.015,
+          0.99
+        ],
+        "shadows": [
+          0,
+          0.015,
+          0.008
+        ],
+        "highlights": [
+          0.012,
+          0.008,
+          0
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-mori",
+      "name_zh": "日系森系",
+      "name_en": "Woodland Portrait",
+      "category": "japanese.mori",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 0.94,
+        "saturation": 0.78,
+        "lift": 0.025,
+        "gain": [
+          1,
+          1.045,
+          0.94
+        ],
+        "shadows": [
+          -0.012,
+          0.02,
+          0
+        ],
+        "highlights": [
+          0.015,
+          0.018,
+          -0.018
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-airy",
+      "name_zh": "日系空气感",
+      "name_en": "Airy Pastel",
+      "category": "japanese.airy",
+      "parameters": {
+        "exposure": 0.22,
+        "contrast": 0.78,
+        "saturation": 0.72,
+        "lift": 0.05,
+        "gain": [
+          1.01,
+          1.01,
+          1.025
+        ],
+        "shadows": [
+          0.012,
+          0.016,
+          0.025
+        ],
+        "highlights": [
+          0.02,
+          0.014,
+          0.008
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-sakura",
+      "name_zh": "日系樱花",
+      "name_en": "Cherry Blossom",
+      "category": "japanese.sakura",
+      "parameters": {
+        "exposure": 0.14,
+        "contrast": 0.87,
+        "saturation": 0.82,
+        "lift": 0.035,
+        "gain": [
+          1.04,
+          1,
+          1.02
+        ],
+        "shadows": [
+          0.018,
+          -0.004,
+          0.013
+        ],
+        "highlights": [
+          0.035,
+          0.008,
+          0.022
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-cream",
+      "name_zh": "韩系奶油",
+      "name_en": "Cream Portrait",
+      "category": "korean.cream",
+      "parameters": {
+        "exposure": 0.17,
+        "contrast": 0.82,
+        "saturation": 0.76,
+        "lift": 0.045,
+        "gain": [
+          1.035,
+          1.01,
+          0.95
+        ],
+        "shadows": [
+          0.012,
+          0.006,
+          -0.006
+        ],
+        "highlights": [
+          0.03,
+          0.016,
+          -0.009
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-gray",
+      "name_zh": "韩系高级灰",
+      "name_en": "Muted Editorial",
+      "category": "korean.gray",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 0.91,
+        "saturation": 0.53,
+        "lift": 0.028,
+        "gain": [
+          1.01,
+          1,
+          0.99
+        ],
+        "shadows": [
+          0.006,
+          0.01,
+          0.016
+        ],
+        "highlights": [
+          0.01,
+          0.007,
+          0.004
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-apricot",
+      "name_zh": "韩系暖杏",
+      "name_en": "Apricot Portrait",
+      "category": "korean.apricot",
+      "parameters": {
+        "exposure": 0.11,
+        "contrast": 0.88,
+        "saturation": 0.84,
+        "lift": 0.03,
+        "gain": [
+          1.045,
+          1.005,
+          0.93
+        ],
+        "shadows": [
+          0.017,
+          0.005,
+          -0.01
+        ],
+        "highlights": [
+          0.033,
+          0.016,
+          -0.015
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-hk",
+      "name_zh": "港风复古",
+      "name_en": "Hong Kong Retro",
+      "category": "vintage.hong_kong",
+      "parameters": {
+        "exposure": -0.05,
+        "contrast": 1.17,
+        "saturation": 0.93,
+        "lift": 0.016,
+        "gain": [
+          1.04,
+          1.015,
+          0.86
+        ],
+        "shadows": [
+          -0.025,
+          0.035,
+          0.018
+        ],
+        "highlights": [
+          0.045,
+          0.022,
+          -0.025
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-french",
+      "name_zh": "法式复古",
+      "name_en": "French Vintage",
+      "category": "vintage.french",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 0.88,
+        "saturation": 0.71,
+        "lift": 0.04,
+        "gain": [
+          1.04,
+          1,
+          0.94
+        ],
+        "shadows": [
+          0.018,
+          0.012,
+          0.006
+        ],
+        "highlights": [
+          0.026,
+          0.011,
+          -0.012
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-ccd",
+      "name_zh": "CCD 暖色",
+      "name_en": "Digital Nostalgia",
+      "category": "vintage.ccd",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 1.15,
+        "saturation": 1.12,
+        "lift": 0.005,
+        "gain": [
+          1.04,
+          1.005,
+          0.93
+        ],
+        "shadows": [
+          0.008,
+          -0.012,
+          0.02
+        ],
+        "highlights": [
+          0.035,
+          0.013,
+          -0.02
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-teal",
+      "name_zh": "青橙电影",
+      "name_en": "Teal Orange",
+      "category": "cinematic.teal_orange",
+      "parameters": {
+        "exposure": -0.04,
+        "contrast": 1.12,
+        "saturation": 0.92,
+        "lift": 0.018,
+        "gain": [
+          1.025,
+          1,
+          0.96
+        ],
+        "shadows": [
+          -0.045,
+          0.035,
+          0.055
+        ],
+        "highlights": [
+          0.065,
+          0.014,
+          -0.045
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-black-gold",
+      "name_zh": "黑金电影",
+      "name_en": "Black Gold",
+      "category": "cinematic.black_gold",
+      "parameters": {
+        "exposure": -0.14,
+        "contrast": 1.22,
+        "saturation": 0.65,
+        "lift": 0.008,
+        "gain": [
+          1.06,
+          1.01,
+          0.82
+        ],
+        "shadows": [
+          -0.012,
+          -0.008,
+          -0.012
+        ],
+        "highlights": [
+          0.075,
+          0.035,
+          -0.035
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-blue",
+      "name_zh": "冷蓝电影",
+      "name_en": "Blue Cinema",
+      "category": "cinematic.blue",
+      "parameters": {
+        "exposure": -0.12,
+        "contrast": 1.13,
+        "saturation": 0.81,
+        "lift": 0.012,
+        "gain": [
+          0.91,
+          1,
+          1.07
+        ],
+        "shadows": [
+          -0.035,
+          0.012,
+          0.06
+        ],
+        "highlights": [
+          -0.02,
+          0.005,
+          0.04
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-ginkgo",
+      "name_zh": "秋日银杏",
+      "name_en": "Golden Ginkgo",
+      "category": "seasonal.ginkgo",
+      "parameters": {
+        "exposure": 0.07,
+        "contrast": 1.03,
+        "saturation": 0.92,
+        "lift": 0.025,
+        "gain": [
+          1.07,
+          1.035,
+          0.86
+        ],
+        "shadows": [
+          0.008,
+          0.004,
+          -0.016
+        ],
+        "highlights": [
+          0.06,
+          0.035,
+          -0.045
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-maple",
+      "name_zh": "秋日红枫",
+      "name_en": "Maple Autumn",
+      "category": "seasonal.maple",
+      "parameters": {
+        "exposure": 0.01,
+        "contrast": 1.1,
+        "saturation": 1.05,
+        "lift": 0.014,
+        "gain": [
+          1.08,
+          0.99,
+          0.92
+        ],
+        "shadows": [
+          0.016,
+          -0.012,
+          -0.012
+        ],
+        "highlights": [
+          0.045,
+          0.01,
+          -0.02
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-snow",
+      "name_zh": "冬日雪景",
+      "name_en": "Winter Snow",
+      "category": "seasonal.snow",
+      "parameters": {
+        "exposure": 0.19,
+        "contrast": 0.85,
+        "saturation": 0.65,
+        "lift": 0.025,
+        "gain": [
+          0.97,
+          1.015,
+          1.055
+        ],
+        "shadows": [
+          -0.008,
+          0.012,
+          0.03
+        ],
+        "highlights": [
+          0.005,
+          0.015,
+          0.025
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "festival-christmas",
+      "name_zh": "圣诞暖光",
+      "name_en": "Christmas Warm Lights",
+      "category": "festival.christmas",
+      "parameters": {
+        "exposure": -0.06,
+        "contrast": 1.09,
+        "saturation": 0.92,
+        "lift": 0.018,
+        "gain": [
+          1.07,
+          1.01,
+          0.88
+        ],
+        "shadows": [
+          0.005,
+          0.006,
+          -0.005
+        ],
+        "highlights": [
+          0.07,
+          0.03,
+          -0.035
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "festival-spring",
+      "name_zh": "春节中国红",
+      "name_en": "Festive Vermilion",
+      "category": "festival.spring_festival",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 1.1,
+        "saturation": 1.1,
+        "lift": 0.01,
+        "gain": [
+          1.07,
+          1,
+          0.93
+        ],
+        "shadows": [
+          0.01,
+          -0.009,
+          -0.012
+        ],
+        "highlights": [
+          0.045,
+          0.018,
+          -0.015
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "chinese-jiangnan",
+      "name_zh": "江南烟雨",
+      "name_en": "Jiangnan Mist",
+      "category": "chinese.jiangnan",
+      "parameters": {
+        "exposure": 0.1,
+        "contrast": 0.76,
+        "saturation": 0.54,
+        "lift": 0.055,
+        "gain": [
+          0.98,
+          1.015,
+          1.01
+        ],
+        "shadows": [
+          0.004,
+          0.018,
+          0.021
+        ],
+        "highlights": [
+          0.01,
+          0.017,
+          0.012
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "chinese-song",
+      "name_zh": "宋式淡雅",
+      "name_en": "Song Inspired Elegance",
+      "category": "chinese.song",
+      "parameters": {
+        "exposure": 0.08,
+        "contrast": 0.84,
+        "saturation": 0.49,
+        "lift": 0.043,
+        "gain": [
+          1.015,
+          1.015,
+          0.965
+        ],
+        "shadows": [
+          0.01,
+          0.015,
+          0.01
+        ],
+        "highlights": [
+          0.018,
+          0.015,
+          0
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "landscape-forest",
+      "name_zh": "森林清透",
+      "name_en": "Forest Clarity",
+      "category": "landscape.forest",
+      "parameters": {
+        "exposure": 0.025,
+        "contrast": 1.08,
+        "saturation": 1.03,
+        "lift": 0.01,
+        "gain": [
+          0.98,
+          1.055,
+          0.93
+        ],
+        "shadows": [
+          -0.012,
+          0.025,
+          0.004
+        ],
+        "highlights": [
+          0.012,
+          0.027,
+          -0.015
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "street-night",
+      "name_zh": "都市夜色",
+      "name_en": "Urban Night",
+      "category": "street.night",
+      "parameters": {
+        "exposure": -0.16,
+        "contrast": 1.18,
+        "saturation": 0.87,
+        "lift": 0.012,
+        "gain": [
+          0.97,
+          1,
+          1.06
+        ],
+        "shadows": [
+          -0.028,
+          0.012,
+          0.044
+        ],
+        "highlights": [
+          0.04,
+          0.018,
+          -0.01
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "commercial-food",
+      "name_zh": "暖色美食",
+      "name_en": "Warm Food",
+      "category": "commercial.food",
+      "parameters": {
+        "exposure": 0.08,
+        "contrast": 1.03,
+        "saturation": 1.04,
+        "lift": 0.014,
+        "gain": [
+          1.055,
+          1.02,
+          0.93
+        ],
+        "shadows": [
+          0.008,
+          0.005,
+          -0.008
+        ],
+        "highlights": [
+          0.04,
+          0.02,
+          -0.01
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "effects-mono",
+      "name_zh": "柔和黑白",
+      "name_en": "Soft Monochrome",
+      "category": "effects.mono",
+      "parameters": {
+        "exposure": 0.03,
+        "contrast": 0.89,
+        "saturation": 0,
+        "lift": 0.045,
+        "gain": [
+          1,
+          1,
+          1
+        ],
+        "shadows": [
+          0,
+          0,
+          0
+        ],
+        "highlights": [
+          0,
+          0,
+          0
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "effects-faded",
+      "name_zh": "复古褪色",
+      "name_en": "Faded Color",
+      "category": "effects.faded",
+      "parameters": {
+        "exposure": 0.01,
+        "contrast": 0.77,
+        "saturation": 0.63,
+        "lift": 0.07,
+        "gain": [
+          1.025,
+          1,
+          0.94
+        ],
+        "shadows": [
+          0.025,
+          0.018,
+          0.01
+        ],
+        "highlights": [
+          0.016,
+          0.006,
+          -0.012
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    }
+  ]
+}

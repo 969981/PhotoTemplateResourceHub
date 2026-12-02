@@ -16,5 +16,6 @@ jobs:
       - run: python -m unittest discover -s scripts -p 'test_*.py'
       - run: python scripts/build_catalog.py
       - run: python scripts/build_site.py
-      - run: node --test site/core.test.mjs
+      - run: node --test site/core.test.mjs site/recipe.test.mjs
+      - run: node scripts/generate_recipes.mjs
       - run: cargo test --workspace

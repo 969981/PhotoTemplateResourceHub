@@ -1,0 +1,21 @@
+{
+  "revision": "033a0c3b36c1e8eef84d330d337ca2b176988178",
+  "xmp": {
+    "run": 46880604698,
+    "passed": 451,
+    "unique_keys": 126
+  },
+  "catalog": {
+    "run": 46880604138,
+    "candidates": 2089,
+    "classified": 1358,
+    "translated": 77,
+    "tagged": 69
+  },
+  "site": {
+    "run": 46880604093,
+    "candidates": 2089,
+    "unit_tests": 3
+  },
+  "public_assets": 0
+}

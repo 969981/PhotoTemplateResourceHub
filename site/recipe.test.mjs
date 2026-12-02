@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {generateRecipe,serializeCube,validateRecipe} from './recipe-core.mjs';import {parseCube,applyPixel} from './core.mjs';import fs from 'node:fs';
+const recipes=JSON.parse(fs.readFileSync('recipes/chinese-styles.json','utf8')).recipes;
+test('all recipes valid and bounded',()=>{for(const r of recipes){const l=generateRecipe(r,17);assert.equal(l.data.length,17**3*3);assert.ok(l.data.every(x=>Number.isFinite(x)&&x>=0&&x<=1));}});
+test('neutral recipe and monochrome',()=>{const r={parameters:{exposure:0,contrast:1,saturation:1,lift:0,gain:[1,1,1],shadows:[0,0,0],highlights:[0,0,0]}};const p=[.23,.55,.81];const a=applyPixel(parseCube(serializeCube(generateRecipe(r,17))),p,1);a.forEach((x,i)=>assert.ok(Math.abs(x-p[i])<1e-6));r.parameters.saturation=0;const b=applyPixel(generateRecipe(r,17),p,1);assert.ok(Math.abs(b[0]-b[2])<1e-7);r.parameters.exposure=NaN;assert.throws(()=>validateRecipe(r));});

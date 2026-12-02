@@ -1,0 +1,56 @@
+{
+  "candidate_count": 1334,
+  "sources": [
+    {
+      "id": "emulsion",
+      "revision": "4312c978a3331ed69f87fd47c98a9c2a3caa2d26",
+      "count": 451,
+      "classified": 202,
+      "formats": {
+        "xmp": 451
+      }
+    },
+    {
+      "id": "openstill",
+      "revision": "4df6f9ea60f7223ccaf4c4be04390fe0350e033c",
+      "count": 420,
+      "classified": 47,
+      "formats": {
+        "lutpack_entry": 420
+      }
+    },
+    {
+      "id": "natron",
+      "revision": "af7b50d4caf6244fb6895a647f5b6a84efe7931a",
+      "count": 347,
+      "classified": 271,
+      "formats": {
+        "hald_png": 347
+      }
+    },
+    {
+      "id": "t3mujin",
+      "revision": "0b421f3e25209ed78253d1724a29cc6255c5e7fe",
+      "count": 105,
+      "classified": 104,
+      "formats": {
+        "hald_tiff": 1,
+        "hald_png": 51,
+        "dtstyle": 53
+      }
+    },
+    {
+      "id": "rawtherapee",
+      "revision": "cef09ef49e8484de3aa65439b0f95b07e032e34a",
+      "count": 11,
+      "classified": 9,
+      "formats": {
+        "pp3": 7,
+        "hald_tiff": 4
+      }
+    }
+  ],
+  "approved_count": 0,
+  "actual_asset_count": 0,
+  "notes": "Candidate entries, not unique styles. File contents and SHA256 not validated."
+}

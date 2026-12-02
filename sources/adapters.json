@@ -1,0 +1,90 @@
+[
+  {
+    "id": "emulsion",
+    "repo": "peva3/EmulsionPresets",
+    "branch": "main",
+    "license_paths": [
+      "LICENSE"
+    ],
+    "kind": "files",
+    "patterns": [
+      [
+        "^Presets/.*\\.xmp$",
+        "xmp"
+      ]
+    ]
+  },
+  {
+    "id": "openstill",
+    "repo": "haon-v2/OpenStill",
+    "branch": "main",
+    "license_paths": [
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "Resources/Licenses/LUTs/PROVENANCE.md"
+    ],
+    "kind": "pack",
+    "catalog": "Resources/LUTs/catalog.json",
+    "pack": "Resources/LUTs/Library.lutpack"
+  },
+  {
+    "id": "natron",
+    "repo": "NatronGitHub/clut",
+    "branch": "master",
+    "license_paths": [
+      "README.md"
+    ],
+    "kind": "files",
+    "patterns": [
+      [
+        "^(bw|colorslide|instant_consumer|instant_pro|negative_color|negative_new|negative_old|picturefx|print|various)/.*\\.png$",
+        "hald_png"
+      ]
+    ]
+  },
+  {
+    "id": "t3mujin",
+    "repo": "t3mujinpack/t3mujinpack",
+    "branch": "master",
+    "license_paths": [
+      "LICENSE.txt",
+      "README.md"
+    ],
+    "kind": "files",
+    "patterns": [
+      [
+        "^[^/]+\\.dtstyle$",
+        "dtstyle"
+      ],
+      [
+        "^haldcluts/.*\\.png$",
+        "hald_png"
+      ],
+      [
+        "^haldcluts/.*\\.tif$",
+        "hald_tiff"
+      ]
+    ]
+  },
+  {
+    "id": "rawtherapee",
+    "repo": "RemoteAge/RawTherapee-Presets",
+    "branch": "master",
+    "license_paths": [
+      "LICENSE",
+      "AUTHORS",
+      "README.md"
+    ],
+    "kind": "files",
+    "patterns": [
+      [
+        "^[^/]+\\.pp3$",
+        "pp3"
+      ],
+      [
+        "^[^/]+\\.tif$",
+        "hald_tiff"
+      ]
+    ]
+  }
+]

@@ -1,0 +1,122 @@
+[
+  [
+    "japanese.sakura",
+    "cherry blossom|sakura"
+  ],
+  [
+    "korean.cream",
+    "beige cream|creamy"
+  ],
+  [
+    "korean.drama",
+    "k.drama"
+  ],
+  [
+    "japanese.fresh",
+    "fresh pastel"
+  ],
+  [
+    "seasonal.ginkgo",
+    "ginkgo"
+  ],
+  [
+    "seasonal.autumn",
+    "autumn gold|golden foliage|moody fall|harvest warm"
+  ],
+  [
+    "festival.christmas_snow",
+    "christmas snowy"
+  ],
+  [
+    "festival.christmas",
+    "christmas"
+  ],
+  [
+    "festival.spring_festival",
+    "chinese new year"
+  ],
+  [
+    "cinematic.teal_orange",
+    "teal.{0,8}orange"
+  ],
+  [
+    "cinematic.cyberpunk",
+    "cyberpunk"
+  ],
+  [
+    "cinematic.cold",
+    "arctic cinematic"
+  ],
+  [
+    "cinematic.neon",
+    "neon"
+  ],
+  [
+    "effects.mono",
+    "black and white|black.white|^bw/|monochrome"
+  ],
+  [
+    "film.kodak",
+    "kodak|portra|ektar|kodachrome"
+  ],
+  [
+    "film.fuji",
+    "fuji|fujifilm|provia|velvia|astia|superia|acros"
+  ],
+  [
+    "film.agfa",
+    "agfa"
+  ],
+  [
+    "film.ilford",
+    "ilford"
+  ],
+  [
+    "film.cinestill",
+    "cinestill"
+  ],
+  [
+    "film.polaroid",
+    "polaroid"
+  ],
+  [
+    "film.foma",
+    "fomapan"
+  ],
+  [
+    "film.konica",
+    "konica"
+  ],
+  [
+    "film.orwo",
+    "orwo"
+  ],
+  [
+    "landscape.forest",
+    "deep forest|forest green"
+  ],
+  [
+    "landscape.sea",
+    "beach bright|sea breeze"
+  ],
+  [
+    "landscape.sunset",
+    "golden hour"
+  ],
+  [
+    "effects.dream",
+    "dream look"
+  ],
+  [
+    "vintage.french",
+    "parisian morning"
+  ],
+  [
+    "commercial.wedding",
+    "wedding"
+  ],
+  [
+    "street.night",
+    "night city|urban night"
+  ]
+]

@@ -1,0 +1,10 @@
+{
+  "revision": "e3d183081aa086c628904c43384142afc8ddc2cf",
+  "parity_run": 46888376690,
+  "validate_run": 46888376613,
+  "luts": 99,
+  "channel_values": 31232025,
+  "max_absolute_error": 0,
+  "cli_smoke_test": "passed",
+  "overwrite_protection": "passed"
+}

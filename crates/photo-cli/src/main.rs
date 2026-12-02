@@ -15,6 +15,23 @@ fn main()->Result<(),Box<dyn Error>>{
    cube(&h.lut,Path::new(&args[3]))?;
    println!("Hald: {}x{}; {}-bit; LUT {}^3",h.width,h.height,h.bits,h.lut.size());
  },
+ Some("apply-managed") if args.len()>=8=>{
+   let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
+   let strength:f32=args[3].parse()?;
+   let interpolation=match args[4].as_str(){"trilinear"=>image_core::Interpolation::Trilinear,"tetrahedral"=>image_core::Interpolation::Tetrahedral,_=>return Err("invalid interpolation".into())};
+   let external=if let Some(path)=args[5].strip_prefix("profile:"){Some(fs::read(path)?)}else{None};
+   let out=Path::new(&args[6]);fs::create_dir_all(out)?;let l=r.parameters.generate(33)?;
+   for input in &args[7..]{
+      let policy=match args[5].as_str(){"embedded"=>color_core::Policy::RequireEmbedded,"assume-srgb"=>color_core::Policy::AssumeSrgbIfMissing,_=>color_core::Policy::ExternalIfMissing(external.as_deref().ok_or("invalid color policy")?)};
+      let managed=color_core::open(Path::new(input),policy)?;
+      let im=image_core::apply(managed.image,&l,image_core::Options{strength,interpolation,parallel:true})?;
+      let name=Path::new(input).file_name().ok_or("invalid filename")?.to_string_lossy();
+      let dest=out.join(format!("{name}.{}.managed.png",r.id));
+      let file=fs::OpenOptions::new().write(true).create_new(true).open(&dest)?;
+      let mut writer=BufWriter::new(file);color_core::write_png(&mut writer,&im,managed.output_icc)?;writer.flush()?;
+      println!("{} {:?} {}",dest.display(),im.color(),managed.source);
+   }
+ },
  Some("apply-native") if args.len()>=7=>{
    let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
    let strength:f32=args[3].parse()?;
@@ -41,6 +58,6 @@ fn main()->Result<(),Box<dyn Error>>{
      im.write_to(&mut BufWriter::new(file),image::ImageFormat::Png)?;println!("{}",dest.display());
    }
  },
- _=>return Err("usage: photo-cli list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube".into())
+ _=>return Err("usage: photo-cli list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
  };Ok(())
 }

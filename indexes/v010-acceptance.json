@@ -1,0 +1,12 @@
+{
+  "revision": "0f0ef2c7c7744fc5c473804f573a9c94a734ede1",
+  "hald_run": 46889777543,
+  "hald_files": 7,
+  "hald_16_bit": 3,
+  "hald_8_bit": 4,
+  "image_core_tests": 4,
+  "parity_run": 46889777520,
+  "channel_values": 31232025,
+  "max_absolute_error": 0,
+  "validate_run": 46889777564
+}

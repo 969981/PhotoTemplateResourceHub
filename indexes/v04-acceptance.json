@@ -1,0 +1,14 @@
+{
+  "revision": "e81b8fd9bf39fcc06408895e5c0724b4bf5f8096",
+  "run_id": 46870834464,
+  "roundtrip_passed": 420,
+  "unique_quantized_tables": 417,
+  "numeric_duplicate_groups": 3,
+  "max_roundtrip_error": 4.99961852e-7,
+  "candidates": 2089,
+  "classified_candidates": 1342,
+  "format_verified": 439,
+  "file_duplicate_groups": 0,
+  "translated_names": 0,
+  "approved_assets": 0
+}

@@ -1,0 +1,5 @@
+[package]
+name = "lut-core"
+version.workspace = true
+edition.workspace = true
+[dependencies]

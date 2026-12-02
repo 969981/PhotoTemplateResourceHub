@@ -1,0 +1,6 @@
+# V0.3 format validation
+- Rust lut-core parses pure 3D CUBE, finite samples and domain, red-fast trilinear interpolation, intensity mix and decoded Hald pixel layout. It does not implement color management, 1D shaper, TIFF/PNG decoding or tetrahedral interpolation.
+- Python probe retrieves pinned bytes transiently, checks Git object identity, SHA256, XMP CRS property names, PP3 sections, darktable XML root and Hald RGB geometry. Hald geometry is not evidence of artistic correctness; 16-bit preservation is not implemented.
+- OpenStill: independently implemented OSLUTPK1 raw-deflate, modular 16-bit cumulative delta, planar RGB, decoded SHA256 and bit-depth checks based on pinned upstream source: https://github.com/haon-v2/OpenStill/blob/4df6f9ea60f7223ccaf4c4be04390fe0350e033c/Sources/OpenStillCore/LUTPack.swift and https://github.com/haon-v2/OpenStill/blob/4df6f9ea60f7223ccaf4c4be04390fe0350e033c/scripts/build-lut-pack.py . No upstream source copied into project; no LUT bytes published.
+- G'MIC discovery uses public category links: https://www.gmic.eu/color_presets/ . CUBE download may be ZIP; record container URL rather than assume raw .cube. No source-wide permission inferred.
+- Reports are CI artifacts containing metadata only. Approved assets remain zero pending review. No automatic release. Real probe failures are surfaced, not swallowed.

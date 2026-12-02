@@ -1,0 +1,20 @@
+name: G MIC metadata discovery
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/scan_gmic.py'
+      - '.github/workflows/gmic-scan.yml'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/scan_gmic.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gmic-candidate-inventory
+          path: build/gmic-inventory.json

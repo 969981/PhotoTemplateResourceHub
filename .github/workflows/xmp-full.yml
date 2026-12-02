@@ -1,0 +1,29 @@
+name: Full XMP parameter inventory
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/xmp_inventory.py'
+      - '.github/workflows/xmp-full.yml'
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: peva3/EmulsionPresets
+          ref: 4312c978a3331ed69f87fd47c98a9c2a3caa2d26
+          path: build/upstream-emulsion
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow==11.3.0
+      - run: python scripts/xmp_inventory.py build/upstream-emulsion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xmp-parameter-report
+          path: build/xmp-report.json

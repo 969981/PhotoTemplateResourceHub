@@ -1,0 +1,1229 @@
+[
+  {
+    "entry_id": "openstill-warm-negative",
+    "name_zh": "暖调负片",
+    "tags": [
+      "contrast.soft",
+      "temperature.warm"
+    ],
+    "categories": [
+      "film"
+    ],
+    "upstream_tags": [
+      "warm",
+      "film",
+      "soft"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cool-slide",
+    "name_zh": "冷调反转片",
+    "tags": [
+      "temperature.cool"
+    ],
+    "categories": [
+      "film"
+    ],
+    "upstream_tags": [
+      "cool",
+      "film",
+      "contrast"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-expired-film",
+    "name_zh": "过期胶片",
+    "tags": [
+      "mood.nostalgic",
+      "temperature.warm",
+      "texture.faded"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "faded",
+      "vintage",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cross-process-green",
+    "name_zh": "绿色交叉冲洗",
+    "tags": [
+      "saturation.high"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "cross process",
+      "vivid"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cross-process-magenta",
+    "name_zh": "洋红交叉冲洗",
+    "tags": [
+      "saturation.high"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "cross process",
+      "vivid"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-bleach-bypass-soft",
+    "name_zh": "柔和漂白旁路",
+    "tags": [
+      "saturation.low"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "desaturated",
+      "contrast"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-bleach-bypass-hard",
+    "name_zh": "强烈漂白旁路",
+    "tags": [
+      "saturation.low",
+      "texture.grain"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "desaturated",
+      "contrast",
+      "gritty"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-two-strip-color",
+    "name_zh": "双色染印",
+    "tags": [
+      "mood.cinematic",
+      "mood.nostalgic"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "vintage",
+      "cinema"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-three-strip-color",
+    "name_zh": "三色染印",
+    "tags": [
+      "mood.cinematic",
+      "mood.nostalgic",
+      "saturation.high"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "vintage",
+      "cinema",
+      "vivid"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-faded-print",
+    "name_zh": "褪色冲印",
+    "tags": [
+      "contrast.matte",
+      "mood.nostalgic",
+      "texture.faded"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "faded",
+      "vintage",
+      "matte"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-seventies-warm",
+    "name_zh": "七十年代暖调",
+    "tags": [
+      "mood.nostalgic",
+      "temperature.warm"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "vintage",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-nineties-drugstore",
+    "name_zh": "九十年代日常胶片",
+    "tags": [
+      "mood.nostalgic"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "vintage",
+      "snapshot"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-teal-orange-subtle",
+    "name_zh": "轻柔青橙",
+    "tags": [
+      "color.orange",
+      "color.teal",
+      "mood.cinematic"
+    ],
+    "categories": [
+      "cinematic",
+      "cinematic.teal_orange"
+    ],
+    "upstream_tags": [
+      "teal",
+      "orange",
+      "cinematic"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-teal-orange-strong",
+    "name_zh": "浓烈青橙",
+    "tags": [
+      "color.orange",
+      "color.teal",
+      "mood.cinematic"
+    ],
+    "categories": [
+      "cinematic",
+      "cinematic.teal_orange"
+    ],
+    "upstream_tags": [
+      "teal",
+      "orange",
+      "cinematic"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-day-for-night",
+    "name_zh": "日拍夜效",
+    "tags": [
+      "color.blue",
+      "light.night"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "night",
+      "blue"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-desert-heat",
+    "name_zh": "沙漠热浪",
+    "tags": [
+      "color.yellow",
+      "temperature.warm"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "warm",
+      "yellow"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-arctic",
+    "name_zh": "极地冷调",
+    "tags": [
+      "color.blue",
+      "season.winter",
+      "temperature.cool"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "cool",
+      "blue",
+      "winter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-neo-noir",
+    "name_zh": "新黑色电影",
+    "tags": [
+      "mood.dramatic"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "moody",
+      "contrast"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-blockbuster-gold",
+    "name_zh": "大片金色",
+    "tags": [
+      "color.gold",
+      "mood.cinematic"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "gold",
+      "cinematic"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-indie-muted",
+    "name_zh": "独立电影低饱和",
+    "tags": [
+      "contrast.soft",
+      "saturation.low"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "muted",
+      "soft"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-western-dust",
+    "name_zh": "西部尘土",
+    "tags": [
+      "color.brown",
+      "temperature.warm"
+    ],
+    "categories": [
+      "cinematic"
+    ],
+    "upstream_tags": [
+      "warm",
+      "brown"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-neutral",
+    "name_zh": "中性黑白",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-high-contrast",
+    "name_zh": "高反差黑白",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "contrast"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-soft",
+    "name_zh": "柔和黑白",
+    "tags": [
+      "contrast.soft",
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "soft"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-red-filter",
+    "name_zh": "黑白红滤镜",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "filter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-orange-filter",
+    "name_zh": "黑白橙滤镜",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "filter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-yellow-filter",
+    "name_zh": "黑白黄滤镜",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "filter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-green-filter",
+    "name_zh": "黑白绿滤镜",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "filter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-blue-filter",
+    "name_zh": "黑白蓝滤镜",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "filter"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-sepia",
+    "name_zh": "棕褐色",
+    "tags": [
+      "mood.nostalgic",
+      "temperature.warm"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned",
+      "warm",
+      "vintage"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-selenium",
+    "name_zh": "硒调黑白",
+    "tags": [],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-platinum",
+    "name_zh": "铂金色",
+    "tags": [
+      "contrast.soft"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned",
+      "soft"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cyanotype",
+    "name_zh": "蓝晒",
+    "tags": [
+      "color.blue"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned",
+      "blue"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-split-tone-cool",
+    "name_zh": "冷调分离色",
+    "tags": [
+      "temperature.cool"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned",
+      "cool"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-split-tone-warm",
+    "name_zh": "暖调分离色",
+    "tags": [
+      "temperature.warm"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "toned",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-b-w-gritty",
+    "name_zh": "粗粝黑白",
+    "tags": [
+      "saturation.mono",
+      "subject.street"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "black and white",
+      "contrast",
+      "street"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-duotone-pink-teal",
+    "name_zh": "粉青双色调",
+    "tags": [
+      "color.pink",
+      "color.teal"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "duotone",
+      "pink",
+      "teal"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-duotone-purple-gold",
+    "name_zh": "紫金双色调",
+    "tags": [
+      "color.gold",
+      "color.purple"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "duotone",
+      "purple",
+      "gold"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-duotone-blue-orange",
+    "name_zh": "蓝橙双色调",
+    "tags": [
+      "color.blue",
+      "color.orange"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "duotone",
+      "blue",
+      "orange"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-duotone-green-magenta",
+    "name_zh": "绿洋红双色调",
+    "tags": [
+      "color.green"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "duotone",
+      "green",
+      "magenta"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-neon-night",
+    "name_zh": "霓虹夜景",
+    "tags": [
+      "light.neon",
+      "light.night",
+      "saturation.high"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "neon",
+      "night",
+      "vivid"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-vaporwave",
+    "name_zh": "蒸汽波",
+    "tags": [
+      "color.pink",
+      "mood.airy",
+      "mood.retro"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "pastel",
+      "pink",
+      "retro"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-infrared-false-color",
+    "name_zh": "红外伪彩",
+    "tags": [],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "infrared",
+      "surreal"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-infrared-glow",
+    "name_zh": "红外光晕色调",
+    "tags": [
+      "saturation.mono"
+    ],
+    "categories": [
+      "effects.mono"
+    ],
+    "upstream_tags": [
+      "infrared",
+      "black and white"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-pastel",
+    "name_zh": "淡彩",
+    "tags": [
+      "contrast.soft",
+      "mood.airy",
+      "tone.bright"
+    ],
+    "categories": [
+      "effects",
+      "japanese.airy"
+    ],
+    "upstream_tags": [
+      "pastel",
+      "soft",
+      "bright"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-matte",
+    "name_zh": "哑光",
+    "tags": [
+      "contrast.matte",
+      "texture.faded"
+    ],
+    "categories": [
+      "vintage"
+    ],
+    "upstream_tags": [
+      "matte",
+      "faded"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-lomo",
+    "name_zh": "洛莫风格",
+    "tags": [
+      "mood.retro",
+      "saturation.high"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "vivid",
+      "retro"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-soft-solarize",
+    "name_zh": "柔和反转",
+    "tags": [],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "surreal"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-dreamy-haze",
+    "name_zh": "梦幻雾感",
+    "tags": [
+      "contrast.soft",
+      "temperature.warm",
+      "tone.bright"
+    ],
+    "categories": [
+      "effects",
+      "effects.dream"
+    ],
+    "upstream_tags": [
+      "soft",
+      "bright",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-pop-art",
+    "name_zh": "波普艺术",
+    "tags": [
+      "saturation.high"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "vivid",
+      "graphic"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-golden-glow",
+    "name_zh": "金色辉光色调",
+    "tags": [
+      "color.gold",
+      "temperature.warm"
+    ],
+    "categories": [
+      "effects"
+    ],
+    "upstream_tags": [
+      "gold",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-warm-skin",
+    "name_zh": "暖肤色",
+    "tags": [
+      "contrast.soft",
+      "subject.portrait",
+      "temperature.warm"
+    ],
+    "categories": [
+      "commercial.portrait"
+    ],
+    "upstream_tags": [
+      "portrait",
+      "warm",
+      "soft"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-porcelain",
+    "name_zh": "瓷白色调",
+    "tags": [
+      "subject.portrait",
+      "temperature.cool",
+      "tone.bright"
+    ],
+    "categories": [
+      "commercial.portrait",
+      "korean.cool"
+    ],
+    "upstream_tags": [
+      "portrait",
+      "bright",
+      "cool"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-golden-hour-skin",
+    "name_zh": "黄金时刻肤色",
+    "tags": [
+      "color.gold",
+      "subject.portrait",
+      "temperature.warm"
+    ],
+    "categories": [
+      "commercial.portrait"
+    ],
+    "upstream_tags": [
+      "portrait",
+      "warm",
+      "gold"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-soft-matte-portrait",
+    "name_zh": "柔和哑光人像",
+    "tags": [
+      "contrast.matte",
+      "subject.portrait"
+    ],
+    "categories": [
+      "commercial.portrait",
+      "korean.gray"
+    ],
+    "upstream_tags": [
+      "portrait",
+      "matte"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-editorial-cool",
+    "name_zh": "杂志冷调",
+    "tags": [
+      "subject.portrait",
+      "temperature.cool"
+    ],
+    "categories": [
+      "commercial.portrait",
+      "korean.editorial"
+    ],
+    "upstream_tags": [
+      "portrait",
+      "cool",
+      "contrast"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-vivid-greens",
+    "name_zh": "鲜艳绿色",
+    "tags": [
+      "color.green",
+      "saturation.high",
+      "subject.landscape"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "green",
+      "vivid",
+      "nature"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-golden-hour",
+    "name_zh": "黄金时刻",
+    "tags": [
+      "color.gold",
+      "light.golden",
+      "temperature.warm"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "warm",
+      "gold",
+      "sunset"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-blue-hour",
+    "name_zh": "蓝调时刻",
+    "tags": [
+      "color.blue",
+      "light.blue",
+      "temperature.cool"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "blue",
+      "twilight",
+      "cool"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-autumn",
+    "name_zh": "秋日",
+    "tags": [
+      "season.autumn",
+      "temperature.warm"
+    ],
+    "categories": [
+      "seasonal",
+      "seasonal.autumn"
+    ],
+    "upstream_tags": [
+      "autumn",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-spring",
+    "name_zh": "春日",
+    "tags": [
+      "mood.fresh",
+      "season.spring",
+      "tone.bright"
+    ],
+    "categories": [
+      "seasonal",
+      "seasonal.spring"
+    ],
+    "upstream_tags": [
+      "spring",
+      "bright",
+      "fresh"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-summer",
+    "name_zh": "夏日",
+    "tags": [
+      "season.summer",
+      "temperature.warm",
+      "tone.bright"
+    ],
+    "categories": [
+      "seasonal",
+      "seasonal.summer"
+    ],
+    "upstream_tags": [
+      "summer",
+      "bright",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-winter",
+    "name_zh": "冬日",
+    "tags": [
+      "season.winter",
+      "temperature.cool"
+    ],
+    "categories": [
+      "seasonal",
+      "seasonal.winter"
+    ],
+    "upstream_tags": [
+      "winter",
+      "cool"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-desert",
+    "name_zh": "沙漠",
+    "tags": [
+      "environment.desert",
+      "temperature.warm"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "warm",
+      "desert"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-ocean",
+    "name_zh": "海洋",
+    "tags": [
+      "color.blue",
+      "environment.sea"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "blue",
+      "water"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-misty-forest",
+    "name_zh": "雾林",
+    "tags": [
+      "color.green",
+      "contrast.soft",
+      "mood.dramatic"
+    ],
+    "categories": [
+      "landscape"
+    ],
+    "upstream_tags": [
+      "green",
+      "soft",
+      "moody"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-tungsten-night",
+    "name_zh": "钨丝灯夜景",
+    "tags": [
+      "light.night",
+      "temperature.warm"
+    ],
+    "categories": [
+      "street.night"
+    ],
+    "upstream_tags": [
+      "night",
+      "warm"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-sodium-street",
+    "name_zh": "钠灯街道",
+    "tags": [
+      "color.yellow",
+      "light.night"
+    ],
+    "categories": [
+      "street.night"
+    ],
+    "upstream_tags": [
+      "night",
+      "yellow"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cool-steel",
+    "name_zh": "冷钢色",
+    "tags": [
+      "environment.urban",
+      "temperature.cool"
+    ],
+    "categories": [
+      "street.night"
+    ],
+    "upstream_tags": [
+      "cool",
+      "urban"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-neon-teal",
+    "name_zh": "青色霓虹",
+    "tags": [
+      "color.teal",
+      "light.neon",
+      "light.night"
+    ],
+    "categories": [
+      "street.night"
+    ],
+    "upstream_tags": [
+      "neon",
+      "teal",
+      "night"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-warmer",
+    "name_zh": "增暖",
+    "tags": [
+      "temperature.warm"
+    ],
+    "categories": [],
+    "upstream_tags": [
+      "warm",
+      "correction"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-cooler",
+    "name_zh": "降温",
+    "tags": [
+      "temperature.cool"
+    ],
+    "categories": [],
+    "upstream_tags": [
+      "cool",
+      "correction"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-lift-shadows",
+    "name_zh": "提亮阴影",
+    "tags": [],
+    "categories": [],
+    "upstream_tags": [
+      "correction"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-protect-highlights",
+    "name_zh": "保护高光",
+    "tags": [],
+    "categories": [],
+    "upstream_tags": [
+      "correction"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-gentle-s-curve",
+    "name_zh": "柔和S曲线",
+    "tags": [],
+    "categories": [],
+    "upstream_tags": [
+      "contrast",
+      "correction"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-flat-to-contrast",
+    "name_zh": "平淡转反差",
+    "tags": [],
+    "categories": [],
+    "upstream_tags": [
+      "correction",
+      "log"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  },
+  {
+    "entry_id": "openstill-neutral",
+    "name_zh": "中性",
+    "tags": [],
+    "categories": [],
+    "upstream_tags": [
+      "reference"
+    ],
+    "classification_status": "candidate_manual_mapping"
+  }
+]

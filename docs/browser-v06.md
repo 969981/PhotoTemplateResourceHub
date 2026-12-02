@@ -1,0 +1,7 @@
+# V0.6 browser and full XMP inventory
+
+V0.5 CI accepted 77 original evidence records and 924 real-photo render results. The static browser exposes metadata only, merges pinned Git inventory with G'MIC during its build, and searches by name, category, alias, format, source and proposed tags. The 77 translations are now integrated into JSON and SQLite. Local CUBE and photo preview uses display sRGB and trilinear interpolation at up to 512 px; it does not reproduce Adobe, apply full ICC workflows or upload the user's file. Browser tests cover pure parsing, interpolation and search; manual browser UI acceptance remains outstanding.
+
+Local: install pillow==11.3.0, run python scripts/build_catalog.py, python scripts/build_site.py, then python -m http.server 8080 --directory build/site. Browse http://localhost:8080. For G'MIC run scan_gmic.py and pass --gmic build/gmic-inventory.json to build_catalog.py. CI site artifact can be downloaded separately. For Pages, set repository Settings > Pages > Source to GitHub Actions and manually run Static photography browser with deploy=true. Do not claim public URL before deployment passes.
+
+XMP extraction checks all pinned files against Git blob hashes, records SHA256 and CRS keys (attributes and XML elements), and optionally writes parameter values to ignored build/ locally. CI publishes metadata only, not the XMP templates or their parameter values. No Adobe visual equivalence claimed.

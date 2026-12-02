@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {filterRows,parseCube,applyPixel} from './core.mjs';
+const identity='LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1';
+test('identity and strength',()=>{const lut=parseCube(identity);const p=[.12,.43,.81];for(const s of [0,.3,1])applyPixel(lut,p,s).forEach((v,i)=>assert.ok(Math.abs(v-p[i])<1e-7));});
+test('invalid cube rejects',()=>{for(const s of ['LUT_1D_SIZE 2','LUT_3D_SIZE 2\nNaN 0 0','LUT_3D_SIZE 1','LUT_3D_SIZE 2\n0 0 0'])assert.throws(()=>parseCube(s));});
+test('Chinese hierarchy and tag filtering',()=>{const rows=[{name_zh:'清新',name_original:'Fresh',source_id:'a',format_candidate:'cube',categories:['japanese.fresh'],tags:['mood.fresh']}],fs={query:'日系清新',category:'japanese',source:'',format:'',tag:'mood.fresh',translated:true},cats={'japanese.fresh':{name_zh:'清新'}},tags={'mood.fresh':{name_zh:'清新'}};assert.equal(filterRows(rows,fs,cats,tags,{'日系清新':'japanese.fresh'}).length,1);assert.equal(filterRows(rows,{...fs,source:'b'},cats,tags).length,0);});

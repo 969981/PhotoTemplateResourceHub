@@ -1,0 +1,22 @@
+{
+  "revision": "9715775c423bcde9829cc1abe055dc3e75e96fe3",
+  "git_candidates": 1334,
+  "probe": {
+    "run_id": 46857297874,
+    "passed": 439,
+    "total": 439,
+    "pack_entries": 420
+  },
+  "gmic": {
+    "run_id": 46857297785,
+    "candidate_count": 755,
+    "page_count": 27,
+    "artifact_id": 15590882749,
+    "scope": "web snapshot; not committed inventory"
+  },
+  "openstill_declared_license_counts": {
+    "CC0-1.0": 127,
+    "CC-BY-SA-4.0": 293
+  },
+  "approved_assets": 0
+}

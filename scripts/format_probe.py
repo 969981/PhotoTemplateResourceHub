@@ -46,7 +46,7 @@ def hald(data):
         im.load()
         if mode=="RGBA" and im.getchannel("A").getextrema()!=(255,255): raise ValueError("non-opaque Hald alpha")
         return {"width":w,"height":h,"level":level,"lut_size":level**2,"mode":mode,"image_format":fmt,"layout_only":True}
-def pack_entry(pack, row, bits=16):
+def pack_entry(pack, row, bits=16, return_planes=False):
     n,o,l=row["dimension"],row["pack_offset"],row["pack_length"]
     if pack[:8]!=b"OSLUTPK1" or not 2<=n<=65 or not 8<=bits<=16 or o<8 or l<=0 or o+l>len(pack): raise ValueError("invalid pack bounds")
     expected=n**3*6
@@ -65,7 +65,8 @@ def pack_entry(pack, row, bits=16):
     decoded=a.tobytes()
     sha=digest(decoded)
     if sha!=row["declared_checksum"]: raise ValueError("decoded SHA256 mismatch")
-    return {"decoded_sha256":sha,"compressed_sha256":digest(pack[o:o+l]),"dimension":n,"bits":bits}
+    report={"decoded_sha256":sha,"compressed_sha256":digest(pack[o:o+l]),"dimension":n,"bits":bits}
+    return (report, decoded) if return_planes else report
 def main():
     p=argparse.ArgumentParser();p.add_argument("--per-format",type=int,default=3);p.add_argument("--output",default="build/probe.json");args=p.parse_args()
     if not 1<=args.per_format<=20: raise ValueError("sample count outside 1..20")

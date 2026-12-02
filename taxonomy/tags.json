@@ -1180,5 +1180,59 @@
     "dimension": "use",
     "name_zh": "归档",
     "name_en": "archive"
+  },
+  {
+    "id": "environment.ginkgo",
+    "dimension": "environment",
+    "name_zh": "银杏树林",
+    "name_en": "Ginkgo grove"
+  },
+  {
+    "id": "environment.maple",
+    "dimension": "environment",
+    "name_zh": "红枫林",
+    "name_en": "Maple grove"
+  },
+  {
+    "id": "light.fairy",
+    "dimension": "light",
+    "name_zh": "装饰灯串",
+    "name_en": "Fairy lights"
+  },
+  {
+    "id": "environment.festival",
+    "dimension": "environment",
+    "name_zh": "节庆场景",
+    "name_en": "Festive scene"
+  },
+  {
+    "id": "subject.outdoor_portrait",
+    "dimension": "subject",
+    "name_zh": "户外人像",
+    "name_en": "Outdoor portrait"
+  },
+  {
+    "id": "subject.studio_portrait",
+    "dimension": "subject",
+    "name_zh": "棚拍人像",
+    "name_en": "Studio portrait"
+  },
+  {
+    "id": "environment.sakura",
+    "dimension": "environment",
+    "name_zh": "樱花林",
+    "name_en": "Cherry blossom grove"
+  },
+  {
+    "id": "texture.haze",
+    "dimension": "texture",
+    "name_zh": "雾感",
+    "name_en": "Haze"
+  },
+  {
+    "id": "mood.retro",
+    "dimension": "mood",
+    "name_zh": "复古",
+    "name_en": "Retro"
   }
 ]

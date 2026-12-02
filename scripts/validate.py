@@ -12,6 +12,7 @@ c = load("taxonomy/categories.json"); t = load("taxonomy/tags.json"); s = load("
 for rows, schema in [(c,"categories"),(t,"tags"),(s,"sources")]: validate(rows, f"schemas/{schema}.schema.json")
 ci, ti, si = map(unique,(c,t,s)); unique(templates)
 assert sum(x["parent"] is None for x in c) == 12
+assert len(c) - 12 >= 100 and len(t) >= 200 and len(s) >= 8
 for x in c:
     if x["parent"] is not None: assert x["parent"] in ci and ci[x["parent"]]["parent"] is None and x["id"].startswith(x["parent"] + ".")
 for x in t: assert x["id"].startswith(x["dimension"] + ".")

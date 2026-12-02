@@ -1,0 +1,41 @@
+name: Native Rust recipe parity and CLI
+on:
+  push:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'recipes/**'
+      - 'site/recipe-core.mjs'
+      - 'scripts/check_rust_parity.mjs'
+      - '.github/workflows/rust-parity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cargo test --workspace
+      - run: cargo build --release -p recipe-core --bin recipe-parity && cargo build --release -p photo-cli
+      - run: node scripts/check_rust_parity.mjs
+      - run: |
+          mkdir -p build/cli
+          target/release/photo-cli list
+          target/release/photo-cli cube korean-cream-v2 33 build/cli/cream.cube
+          python - <<'PY'
+          import struct,zlib
+          def chunk(t,d):return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+          open('build/cli/input.png','wb').write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',2,1,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(bytes([0,128,96,64,10,20,30])))+chunk(b'IEND',b''))
+          PY
+          target/release/photo-cli apply korean-cream-v2 0.7 build/cli/out build/cli/input.png
+          test -s build/cli/out/input.png.korean-cream-v2.png
+          if target/release/photo-cli apply korean-cream-v2 0.7 build/cli/out build/cli/input.png; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-parity-report
+          path: build/rust-parity.json

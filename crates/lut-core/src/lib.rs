@@ -63,6 +63,19 @@ impl Lut {
         }}}
         Ok(out)
     }
+    /// Tetrahedral interpolation over the same red-fast lattice.
+    pub fn sample_tetrahedral(&self,rgb:[f32;3])->Result<[f32;3],String>{
+        if rgb.iter().any(|x|!x.is_finite()){return Err("non-finite input".into());}
+        let n=self.size;let mut lo=[0;3];let mut hi=[0;3];let mut f=[0.;3];
+        for i in 0..3{
+            let p=((rgb[i]-self.min[i])/(self.max[i]-self.min[i])).clamp(0.,1.)*(n-1)as f32;
+            lo[i]=p.floor()as usize;hi[i]=(lo[i]+1).min(n-1);f[i]=p-lo[i]as f32;
+        }
+        let mut axes=[0usize,1,2];axes.sort_by(|&a,&b|f[b].total_cmp(&f[a]));
+        let get=|p:[usize;3]|self.data[p[0]+n*(p[1]+n*p[2])];
+        let mut p=lo;let a=get(p);p[axes[0]]=hi[axes[0]];let b=get(p);p[axes[1]]=hi[axes[1]];let c=get(p);p[axes[2]]=hi[axes[2]];let d=get(p);
+        Ok(std::array::from_fn(|i|a[i]+f[axes[0]]*(b[i]-a[i])+f[axes[1]]*(c[i]-b[i])+f[axes[2]]*(d[i]-c[i])))
+    }
     pub fn apply(&self,rgb:[f32;3],strength:f32)->Result<[f32;3],String>{
         if !strength.is_finite() || !(0. ..=1.).contains(&strength){return Err("strength outside 0..1".into());}
         let mapped=self.sample(rgb)?; Ok(std::array::from_fn(|i|rgb[i]*(1.-strength)+mapped[i]*strength))
@@ -80,5 +93,6 @@ mod tests{
     #[test] fn identity_interpolation(){let l=Lut::parse_cube(ID).unwrap();let p=[0.2,0.4,0.8];for (x,y) in l.sample(p).unwrap().iter().zip(p){assert!((x-y).abs()<1e-6);}}
     #[test] fn axis_order_and_strength(){let l=Lut::new(2,[0.;3],[1.;3],vec![[0.8,0.4,0.2];8]).unwrap();let a=l.apply([0.;3],0.5).unwrap();assert_eq!(a,[0.4,0.2,0.1]);assert_eq!(Lut::parse_cube(ID).unwrap().sample([1.,0.,0.]).unwrap(),[1.,0.,0.]);}
     #[test] fn rejects_bad_data(){for s in ["LUT_3D_SIZE 1","LUT_1D_SIZE 2","LUT_3D_SIZE 2\nNaN 0 0","LUT_3D_SIZE 2\n0 0 0"]{assert!(Lut::parse_cube(s).is_err());} assert!(Lut::parse_cube(ID).unwrap().sample([f32::NAN,0.,0.]).is_err());}
+    #[test] fn tetrahedral_affine(){let l=Lut::parse_cube(ID).unwrap();for p in [[0.2,0.4,0.8],[0.8,0.2,0.4],[1.,1.,1.],[0.,0.,0.]]{let q=l.sample_tetrahedral(p).unwrap();for i in 0..3{assert!((p[i]-q[i]).abs()<1e-6);}}}
     #[test] fn hald_identity(){let p=(0..64).map(|i|[(i%4)as f32/3.,((i/4)%4)as f32/3.,(i/16)as f32/3.]).collect();let l=Lut::from_hald(8,8,p).unwrap();assert_eq!(l.size(),4);assert!((l.sample([0.3,0.7,0.1]).unwrap()[1]-0.7).abs()<1e-6);assert!(Lut::from_hald(9,9,vec![]).is_err());}
 }

@@ -4,6 +4,7 @@ use roxmltree::{Document,Node};
 use recipe_core::Parameters;
 use serde::Serialize;
 use serde_json::{json,Value};
+pub mod advanced;
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MAX:usize=8*1024*1024;
@@ -11,9 +12,14 @@ const MAX:usize=8*1024*1024;
 pub struct Report{
  pub algorithm:&'static str,pub observed:Vec<String>,pub mapped:Vec<String>,
  pub unsupported:Vec<String>,pub rejected:BTreeMap<String,String>,pub metadata:Vec<String>,
- pub parameters:Value,pub adobe_equivalence_validated:bool,
+ pub parameters:Value,pub advanced:advanced::Advanced,pub adobe_equivalence_validated:bool,
 }
 impl Report{
+ pub fn generate_lut(&self,n:usize)->Result<lut_core::Lut,String>{
+  self.advanced.validate()?;let base=self.parameters()?.generate(n)?;
+  let data=base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect();
+  lut_core::Lut::new(n,[0.;3],[1.;3],data)
+ }
  pub fn parameters(&self)->Result<Parameters,String>{
   let p:Parameters=serde_json::from_value(self.parameters.clone()).map_err(|e|e.to_string())?;p.validate()?;Ok(p)
  }
@@ -88,9 +94,18 @@ pub fn inspect(xml:&str)->Result<Report,String>{
   if any&&v.iter().any(|x|*x!=0.){bands.push(json!({"center":center,"width":width,"hue":v[0],"saturation":v[1],"lightness":v[2]}));}
  }
  p["hsl"]=json!(bands);
+ let mut advanced=advanced::Advanced::default();
+ // Fixed parametric bands are used only with default split coordinates.
+ // Custom splits are reported, not silently treated as default.
+ let custom_splits=[("ParametricShadowSplit",25.),("ParametricMidtoneSplit",50.),("ParametricHighlightSplit",75.)].iter().any(|(k,d)|global.get(*k).is_some_and(|v|v.iter().any(|x|x.trim().parse::<f64>().ok()!=Some(*d))));
+ for &(key,min,max) in advanced::KEYS{
+  if custom_splits&&key.starts_with("Parametric"){if global.contains_key(key){rejected.insert(key.into(),"custom parametric split not supported".into());}continue;}
+  if let Some(v)=scalar(&global,key,min,max,&mut rejected){advanced.controls.insert(key.into(),v);mapped.insert(key.into());}
+ }
+ advanced.validate()?;
  let metadata:Vec<String>=observed.iter().filter(|k|matches!(k.as_str(),"Version"|"ProcessVersion"|"PresetType"|"UUID"|"Name"|"Group"|"Description"|"SortName"|"Cluster"|"HasSettings"|"HasCrop"|"SupportsAmount"|"SupportsColor"|"SupportsMonochrome")).cloned().collect();
  let unsupported=observed.iter().filter(|k|!mapped.contains(*k)&&!rejected.contains_key(*k)&&!metadata.contains(*k)).cloned().collect();
- let report=Report{algorithm:"xmp-display-approx-v1",observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,adobe_equivalence_validated:false};
+ let report=Report{algorithm:"xmp-display-approx-v2",observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,advanced,adobe_equivalence_validated:false};
  report.parameters()?;Ok(report)
 }
 #[cfg(test)]mod tests{
@@ -108,6 +123,13 @@ pub fn inspect(xml:&str)->Result<Report,String>{
   let r=inspect(&doc(r#"c:Exposure2012="NaN" c:Saturation="101""#)).unwrap();assert_eq!(r.rejected.len(),2);
   assert!(inspect("<!DOCTYPE x [<!ENTITY y SYSTEM 'file:///etc/passwd'>]><x>&y;</x>").is_err());
   assert!(inspect("<x/>").is_err());
+ }
+ #[test]fn advanced_generation(){
+  let r=inspect(&doc(r#"c:Whites2012="30" c:Blacks2012="-20" c:Vibrance="20" c:ColorGradeMidtoneHue="45" c:ColorGradeMidtoneSat="30" c:ParametricDarks="20""#)).unwrap();
+  assert_eq!(r.mapped.len(),6);let lut=r.generate_lut(17).unwrap();
+  assert_ne!(lut.samples(),r.parameters().unwrap().generate(17).unwrap().samples());
+  assert!(lut.samples().iter().flatten().all(|x|x.is_finite()&&(0. ..=1.).contains(x)));
+  let r=inspect(&doc(r#"c:ParametricDarks="20" c:ParametricShadowSplit="17""#)).unwrap();assert!(r.rejected.contains_key("ParametricDarks"));assert!(r.mapped.is_empty());
  }
  #[test]fn neutral_identity(){
   let r=inspect(&doc(r#"c:Exposure2012="0" c:Saturation="0" c:Contrast2012="0""#)).unwrap();let v=r.parameters().unwrap().transform([0.2,0.4,0.6]).unwrap();

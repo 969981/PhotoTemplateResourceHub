@@ -16,7 +16,7 @@ fn main()->Result<(),Box<dyn Error>>{
    let report=xmp_core::inspect_file(Path::new(&args[2]))?;
    if report.mapped.is_empty(){return Err("no supported XMP parameters".into());}
    eprintln!("Approximate display sRGB only; {} mapped, {} unsupported, {} rejected; NOT Adobe rendering",report.mapped.len(),report.unsupported.len(),report.rejected.len());
-   cube(&report.parameters()?.generate(args[3].parse()?)?,Path::new(&args[4]))?;
+   cube(&report.generate_lut(args[3].parse()?)?,Path::new(&args[4]))?;
  },
  Some("raw-apply-options") if args.len()==13=>{
    use raw_core::develop::{DevelopOptions,WhiteBalance};

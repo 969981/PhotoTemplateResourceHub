@@ -22,7 +22,7 @@ impl Pending{
  pub fn review(&self)->Review<'_>{Review{name:&self.name,sha256:&self.sha256,report:&self.report}}
  pub fn cube(&self)->Result<Vec<u8>>{
   if self.report.mapped.is_empty(){return Err("没有可映射的全局 XMP 参数".into());}
-  let lut=self.report.parameters()?.generate(33)?;
+  let lut=self.report.generate_lut(33)?;
   let mut text=String::from("LUT_3D_SIZE 33\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
   for [r,g,b] in lut.samples(){writeln!(&mut text,"{r:.6} {g:.6} {b:.6}").map_err(err)?;}
   Ok(text.into_bytes())

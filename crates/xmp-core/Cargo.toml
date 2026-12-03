@@ -7,3 +7,4 @@ roxmltree = "=0.20.0"
 serde.workspace = true
 serde_json.workspace = true
 recipe-core = { path = "../recipe-core" }
+lut-core = { path = "../lut-core" }

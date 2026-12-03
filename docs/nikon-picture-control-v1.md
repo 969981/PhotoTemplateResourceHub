@@ -29,3 +29,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 0100 固定记录与 0310 非 Flexible Color 分别进入候选语义路径；原始值、特殊码与类型字节均保留，不将候选参数用于 XMP 或编辑。
 - 经典字段依据 [NCP community specification](https://monochrome.sutic.nu/2026/08/14/nikon-custom-picture-controls-recipes.html) 与 [classic tagged parser](https://github.com/tvgenious89/nikon-pc/blob/main/assets/js/core.js)。基础枚举未识别时保留数值，不猜测名称。
 - 曲线布局有 257×uint16 (offset 64) 与 256×uint16 (offset 66) 两种社区解释；见 [Horshack](https://github.com/horshack-dpreview/NikonPictureControlsDev) 与 NCP community specification。新增全量 15-bit 范围、首字、点数及 X 坐标顺序统计，不把范围检查视为渲染证明。曲线编辑仍禁用。
+
+## V1.3 曲线拟合与颜色编辑
+
+- 比较 257 项、跳过首项的 256 项、跳过末项的 256 项，各用线性和自然三次样条；报告 MAE/RMSE/MAX。未建模 gamma/levels/尼康渲染，不代表恢复原版算法。
+- 支持 edit --color blender.red.hue=17 --color grading.shadows.hue=245；保留高位标志与非目标记录。真实样本验证三个代表字段。
+- 支持 edit --comment "new text"，仅限已有 NUL 填充备注，固定长度，不修改标志；新增/扩容未支持。

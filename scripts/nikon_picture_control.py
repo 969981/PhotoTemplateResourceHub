@@ -105,6 +105,106 @@ def curve_info(raw):
     result["status"] = "candidate_layout_not_render_validated"
     return result
 
+
+def curve_fit(curve):
+    points=curve.get("points",[])
+    if len(points)<2 or not curve["points_strictly_increasing"]:
+        return {}
+    x=[p[0] for p in points]; y=[p[1] for p in points]
+    h=[b-a for a,b in zip(x,x[1:])]
+    m=[0.0]*len(x)
+    c=[]; d=[]
+    for i in range(1,len(x)-1):
+        diag=2*(h[i-1]+h[i])
+        rhs=6*((y[i+1]-y[i])/h[i]-(y[i]-y[i-1])/h[i-1])
+        if c:
+            diag-=h[i-1]*c[-1];rhs-=h[i-1]*d[-1]
+        c.append(h[i]/diag);d.append(rhs/diag)
+    for i in range(len(x)-2,0,-1):
+        m[i]=d[i-1]-c[i-1]*m[i+1]
+    def at(v,cubic):
+        if v<=x[0]: return y[0]
+        if v>=x[-1]: return y[-1]
+        i=next(i for i in range(len(h)) if x[i+1]>=v)
+        a=(x[i+1]-v)/h[i];b=1-a
+        base=a*y[i]+b*y[i+1]
+        if cubic:
+            base+=((a**3-a)*m[i]+(b**3-b)*m[i+1])*h[i]**2/6
+        return max(0,min(255,base))
+    lut=curve["lut_u16_be"]
+    scores={}
+    for label,actual in [("257",lut),("256_skip_first",lut[1:]),("256_skip_last",lut[:-1])]:
+        for method in ("linear","natural_cubic"):
+            pred=[at(i*255/(len(actual)-1),method=="natural_cubic")*32767/255 for i in range(len(actual))]
+            diffs=[abs(a-b) for a,b in zip(actual,pred)]
+            scores[label+"_"+method]={"mae":sum(diffs)/len(diffs),"rmse":(sum(d*d for d in diffs)/len(diffs))**.5,"max_error":max(diffs)}
+    return scores
+
+def edit_comment(data, comment):
+    records=parse(data)
+    old=one(records,0x10100)
+    if old is None or b"\0" not in old or any(old[old.index(0):]):
+        raise ValueError("no supported existing comment")
+    raw=comment.encode("utf-8")
+    if b"\0" in raw or len(raw)>=len(old):
+        raise ValueError("comment must fit existing payload")
+    return serialize([(t,raw.ljust(len(v),b"\0") if t==0x10100 else v) for t,v in records])
+
+def edit_color(data, changes):
+    records=parse(data)
+    if inspect(data)["semantic_status"]!="flexible_color":
+        raise ValueError("Flexible Color only")
+    replacements={}
+    for key,value in changes.items():
+        parts=key.split(".")
+        if not isinstance(value,int):
+            raise ValueError("integer required")
+        hue=False
+        if len(parts)==3 and parts[0]=="blender":
+            tag=0x1f00;size=28
+            offset=CHANNELS.index(parts[1])*3+["hue","chroma","brightness"].index(parts[2])
+            lo,hi=-100,100
+        elif len(parts)==3 and parts[0]=="grading":
+            tag=0x2000;size=20;hue=parts[2]=="hue"
+            offset=TONES.index(parts[1])*4+{"hue":0,"chroma":2,"brightness":3}[parts[2]]
+            lo,hi=(0,360) if hue else (-100,100)
+        elif key in {"grading.blending","grading.balance"}:
+            tag=0x2000;size=20;offset=16 if key.endswith("blending") else 18
+            lo,hi=(0,100) if offset==16 else (-100,100)
+        else:
+            raise ValueError("unknown color field")
+        if not lo<=value<=hi:
+            raise ValueError("color field out of range")
+        raw=one(records,tag)
+        if raw is None or len(raw)!=size:
+            raise ValueError("unexpected color record")
+        v=replacements.setdefault(tag,bytearray(raw))
+        if hue:
+            v[offset]=(v[offset]&0xf0)|(value>>8)
+            v[offset+1]=value&255
+        else:
+            v[offset]=value+128
+    return serialize([(t,bytes(replacements[t]) if t in replacements else v) for t,v in records])
+
+def verify_color_edit(data, before):
+    if before["semantic_status"]!="flexible_color":
+        return False
+    out=edit_color(data,{"blender.red.hue":17,"grading.shadows.hue":245,"grading.blending":50})
+    after=inspect(out)
+    if after["color_blender"]["red"]["hue"]!=17 or after["color_grading"]["shadows"]["hue"]!=245 or after["color_grading"]["blending"]!=50:
+        raise ValueError("color edit readback failed")
+    original=parse(data); changed=parse(out)
+    if len(original)!=len(changed):
+        raise ValueError("record count changed")
+    allowed={0x1f00:{0},0x2000:{8,9,16}}
+    for (t,a),(u,b) in zip(original,changed):
+        if t!=u or len(a)!=len(b) or any(i not in allowed.get(t,set()) for i,(v,w) in enumerate(zip(a,b)) if v!=w):
+            raise ValueError("unexpected color edit byte")
+        if t==0x2000 and (a[8]&0xf0)!=(b[8]&0xf0):
+            raise ValueError("reserved hue bits changed")
+    return True
+
+
 def inspect(data):
     records=parse(data)
     result={"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data),
@@ -128,6 +228,8 @@ def inspect(data):
     comment=one(records,0x10100)
     if curve is not None:
         result["curve"]=curve_info(curve)
+        if "lut_u16_be" in result["curve"]:
+            result["curve"]["fit_candidates"]=curve_fit(result["curve"])
     if comment is not None:
         result["comment"]=txt(comment)
     if result["semantic_status"]!="flexible_color":
@@ -217,19 +319,35 @@ def audit(root,out,expected=None):
         if p.suffix.lower() in {".np3",".np2",".ncp"} or (not p.suffix and p.read_bytes()[:4]==MAGIC):
             paths.append(p)
     out.mkdir(parents=True,exist_ok=True)
-    rows=[]; errors=[]; tags=collections.Counter()
+    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list)
     for p in paths:
         rel=p.relative_to(root).as_posix()
         try:
-            info=inspect(p.read_bytes())
+            data=p.read_bytes()
+            info=inspect(data)
             if not info["roundtrip"]:
                 raise ValueError("roundtrip mismatch")
             info["path"]=rel
+            if verify_color_edit(data,info):
+                color_verified+=1
+            if "comment" in info:
+                old=one(parse(data),0x10100)
+                if old and b"\0" in old and not any(old[old.index(0):]) and len(old)>1 and info["comment"].encode("utf-8")==old.split(b"\0",1)[0]:
+                    altered=edit_comment(data,"x")
+                    if inspect(altered)["comment"]!="x" or edit_comment(altered,info["comment"])!=data:
+                        raise ValueError("comment roundtrip failed")
+                    comment_verified+=1
+                else:
+                    comment_unsupported+=1
+            for key,score in info.get("curve",{}).get("fit_candidates",{}).items():
+                fits[key].append(score["mae"])
             rows.append(info)
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
+    summary={"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+             "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
+             "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
              "versions":dict(collections.Counter(r["version"] for r in rows)),
              "semantic_status":dict(collections.Counter(r["semantic_status"] for r in rows)),
              "curves":sum("curve" in r for r in rows),"comments":sum("comment" in r for r in rows),
@@ -260,7 +378,7 @@ def main():
     sub=p.add_subparsers(dest="cmd",required=True)
     a=sub.add_parser("audit");a.add_argument("root",type=Path);a.add_argument("out",type=Path);a.add_argument("--expected",type=int)
     a=sub.add_parser("inspect");a.add_argument("file",type=Path)
-    a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[])
+    a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[]);a.add_argument("--color",action="append",default=[]);a.add_argument("--comment")
     a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True)
     args=p.parse_args()
     if args.cmd=="audit":
@@ -271,7 +389,14 @@ def main():
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")
         changes={k:float(v) for k,v in (s.split("=",1) for s in args.set)}
-        args.out.write_bytes(edit(args.file.read_bytes(),args.name,changes))
+        data=args.file.read_bytes()
+        if args.name is not None or changes:
+            data=edit(data,args.name,changes)
+        if args.color:
+            data=edit_color(data,{k:int(v) for k,v in (s.split("=",1) for s in args.color)})
+        if args.comment is not None:
+            data=edit_comment(data,args.comment)
+        args.out.write_bytes(data)
     elif args.cmd=="xmp":
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")

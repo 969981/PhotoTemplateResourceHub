@@ -46,6 +46,29 @@ class TestNikon(unittest.TestCase):
         self.assertEqual(len(out["lut_u16_be"]),257)
         self.assertEqual(out["points"],[[0,0],[255,255]])
         self.assertTrue(out["lut_layout_evidence"]["all_15bit"])
+    def test_color_edit(self):
+        data=fixture()
+        self.assertTrue(n.verify_color_edit(data,n.inspect(data)))
+        out=n.edit_color(data,{"blender.orange.chroma":-25,"grading.midtones.hue":360,"grading.balance":-10})
+        self.assertEqual(n.inspect(out)["color_blender"]["orange"]["chroma"],-25)
+        self.assertEqual(n.inspect(out)["color_grading"]["midtones"]["hue"],360)
+        self.assertEqual(n.inspect(out)["color_grading"]["balance"],-10)
+        with self.assertRaises(ValueError):
+            n.edit_color(data,{"grading.midtones.hue":361})
+    def test_comment_edit(self):
+        data=n.serialize(n.parse(fixture())+[(0x10100,b"hello\0\0\0")])
+        out=n.edit_comment(data,"ok")
+        self.assertEqual(n.inspect(out)["comment"],"ok")
+        self.assertEqual(n.edit_comment(out,"hello"),data)
+        with self.assertRaises(ValueError):
+            n.edit_comment(data,"too long!")
+    def test_curve_fit(self):
+        raw=bytearray(578);raw[8]=2;raw[9:13]=bytes([0,0,255,255])
+        import struct
+        struct.pack_into(">257H",raw,64,*[round(i*32767/256) for i in range(257)])
+        scores=n.curve_fit(n.curve_info(bytes(raw)))
+        self.assertLess(scores["257_linear"]["mae"],0.51)
+        self.assertGreater(scores["256_skip_first_linear"]["mae"],10)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

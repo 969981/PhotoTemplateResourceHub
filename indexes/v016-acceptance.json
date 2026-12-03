@@ -1,0 +1,12 @@
+{
+  "revision": "db54fb0317e85017eeeff3a065a0afde77313fb2",
+  "validate": {
+    "run": 47007778070,
+    "status": "passed"
+  },
+  "desktop": {
+    "run": 47007777959,
+    "status": "in_progress_at_check"
+  },
+  "all_passed": false
+}

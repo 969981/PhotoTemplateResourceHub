@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let recipes=[],selected="korean-cream-v2",session=false,busy=false,request=0,timer;
+let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCube=null,request=0,timer;
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar"])$(id).disabled=busy||(!["open","openRaw"].includes(id)&&!session)}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
  for(const r of recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))){
@@ -14,7 +14,7 @@ function list(){
   const s=document.createElement("button");s.className="star";s.textContent=favorites.has(r.id)?"★":"☆";s.title="收藏";s.onclick=()=>{if(favorites.has(r.id))favorites.delete(r.id);else favorites.add(r.id);try{localStorage.setItem("favorites",JSON.stringify([...favorites]))}catch{}list()};
   row.append(b,s);$("recipes").append(row)
  }
- $("selected").textContent=recipes.find(r=>r.id===selected)?.name_zh||"—";
+ $("selected").textContent=(selected===localCube?.id?localCube.name_zh:recipes.find(r=>r.id===selected)?.name_zh)||"—";controls();
 }
 async function render(id){
  if(!session||busy)return;
@@ -38,3 +38,22 @@ function histogram(result){
 }
 $("openRaw").onclick=()=>exclusive(async()=>{status("选择 RAW 和可信 LibRaw EXE…");const result=await invoke("open_raw_photo",{options:{white_balance:$("wb").value,brightness:Number($("brightness").value),highlight:Number($("highlight").value),quality:3,half_size:$("half").checked}});if(!result){status("取消");return}session=true;$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("RAW 已导入")});
 $("loadSidecar").onclick=()=>exclusive(async()=>{const e=await invoke("import_edit");if(!e){status("取消");return}selected=e.recipe_id;$("strength").value=e.strength*100;$("interpolation").value=e.interpolation;list();status("编辑参数已恢复")});
+
+$("cubeImport").onclick=()=>exclusive(async()=>{
+ if(!$("cubeSrgb").checked){status("请先确认 CUBE 输入和输出均为显示 sRGB");return}
+ const l=await invoke("import_cube");if(!l)return;
+ localCube=l;selected=l.id;$("localCube").replaceChildren();
+ const b=document.createElement("button");b.textContent=l.name_zh+" · "+l.size+"³";b.onclick=()=>{selected=l.id;list();schedule()};$("localCube").append(b);list();status("本地 LUT 已载入；仅本次会话，不支持保存为编辑记录")
+});
+let catalogOffset=0,catalogRequest=0;
+async function queryCatalog(reset=false){
+ if(reset)catalogOffset=0;const seq=++catalogRequest;
+ try{const p=await invoke("search_catalog",{query:$("catalogQuery").value,source:$("catalogSource").value,category:$("catalogCategory").value,offset:catalogOffset});if(seq!==catalogRequest)return;
+ $("catalogCount").textContent=p.total+" 项候选 · "+(p.total?catalogOffset+1:0)+"–"+Math.min(catalogOffset+60,p.total);
+ $("catalogRows").replaceChildren();for(const r of p.items){const d=document.createElement("details");const t=document.createElement("summary");t.textContent=r.name_zh||r.name;const info=document.createElement("p");info.className="small";info.textContent=r.source+" · "+r.format+" · "+r.path+" · "+r.revision+" · "+(r.declared_license||"许可未登记")+"（待审核）";d.append(t,info);$("catalogRows").append(d)}
+ $("catalogMore").disabled=catalogOffset+60>=p.total;$("catalogPrev").disabled=catalogOffset===0;
+ }catch(e){$("catalogCount").textContent=String(e)}
+}
+$("catalogQuery").oninput=()=>queryCatalog(true);$("catalogSource").onchange=()=>queryCatalog(true);$("catalogCategory").onchange=()=>queryCatalog(true);
+$("catalogMore").onclick=()=>{catalogOffset+=60;queryCatalog()};$("catalogPrev").onclick=()=>{catalogOffset=Math.max(0,catalogOffset-60);queryCatalog()};
+try{for(const c of await invoke("list_categories")){const o=document.createElement("option");o.value=c.id;o.textContent=c.name_zh;$("catalogCategory").append(o)}await queryCatalog()}catch(e){$("catalogCount").textContent=String(e)}

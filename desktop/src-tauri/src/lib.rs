@@ -5,6 +5,7 @@ use image::DynamicImage;
 use serde::{Serialize,Deserialize};
 use sha2::{Sha256,Digest};
 use image_core::{Options,Interpolation};
+pub mod catalog;
 pub type Result<T> = std::result::Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
@@ -59,8 +60,10 @@ pub fn open(path:&Path,assume_srgb:bool)->Result<Session>{
  Ok(Session{full:m.image,preview,icc:m.output_icc,name,source:m.source,identity})
 }
 pub fn opened(s:&Session)->Result<Opened>{Ok(Opened{name:s.name.clone(),width:s.full.width(),height:s.full.height(),source:s.source.clone(),preview:encode(&s.preview,&s.icc)?})}
-fn apply(im:DynamicImage,edit:&Edit)->Result<DynamicImage>{
+fn apply(im:DynamicImage,edit:&Edit)->Result<DynamicImage>{apply_selected(im,edit,None)}
+fn apply_selected(im:DynamicImage,edit:&Edit,local:Option<&catalog::Local>)->Result<DynamicImage>{
  let options=edit.options()?;
+ if let Some(l)=local{if edit.recipe_id!=l.info.id{return Err("本地 LUT 已变化".into());}return image_core::apply(im,&l.lut,options);}
  let cat=recipe_core::catalog().map_err(err)?;
  let r=cat.recipes.iter().find(|r|r.id==edit.recipe_id).ok_or("未知配方")?;
  image_core::apply(im,&r.parameters.generate(33)?,options)
@@ -69,7 +72,10 @@ pub fn preview(s:&Session,edit:&Edit)->Result<String>{encode(&apply(s.preview.cl
 #[derive(Serialize)]
 pub struct PreviewResult{pub url:String,pub histogram:Vec<Vec<u32>>,pub visible_pixels:u32}
 pub fn preview_stats(s:&Session,edit:&Edit)->Result<PreviewResult>{
- let im=apply(s.preview.clone(),edit)?;let mut bins=vec![vec![0u32;256];3];let mut count=0;
+ preview_selected(s,edit,None)
+}
+pub fn preview_selected(s:&Session,edit:&Edit,local:Option<&catalog::Local>)->Result<PreviewResult>{
+ let im=apply_selected(s.preview.clone(),edit,local)?;let mut bins=vec![vec![0u32;256];3];let mut count=0;
  for p in im.to_rgba8().pixels(){if p[3]==0{continue;}for c in 0..3{bins[c][p[c]as usize]+=1;}count+=1;}
  Ok(PreviewResult{url:encode(&im,&s.icc)?,histogram:bins,visible_pixels:count})
 }
@@ -84,7 +90,10 @@ pub fn load_edit(s:&Session,path:&Path)->Result<Edit>{
  r.edit.options()?;if !recipes()?.iter().any(|x|x.id==r.edit.recipe_id){return Err("unknown recipe".into());}Ok(r.edit)
 }
 pub fn export(s:&Session,edit:&Edit,path:&Path)->Result<()>{
- let image=apply(s.full.clone(),edit)?;
+ export_selected(s,edit,path,None)
+}
+pub fn export_selected(s:&Session,edit:&Edit,path:&Path,local:Option<&catalog::Local>)->Result<()>{
+ let image=apply_selected(s.full.clone(),edit,local)?;
  let file=fs::OpenOptions::new().create_new(true).write(true).open(path).map_err(err)?;
  let result=(||{let mut w=BufWriter::new(file);color_core::write_png(&mut w,&image,s.icc.clone()).map_err(err)?;w.flush().map_err(err)})();
  if result.is_err(){let _=fs::remove_file(path);}

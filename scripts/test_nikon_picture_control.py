@@ -91,6 +91,37 @@ class TestNikon(unittest.TestCase):
             ns="{http://ns.adobe.com/camera-raw-settings/1.0/}UUID"
             ids=[next(e.attrib[ns] for e in ET.parse(p).iter() if ns in e.attrib) for p in (Path(tmp)/"xmp").glob("*.xmp")]
             self.assertEqual(len(set(ids)),2)
+    def test_reverse_xmp(self):
+        data=fixture()
+        # Synthetic fixture grading contains zero saturation and valid 0-degree hue.
+        xml=n.export_xmp(n.inspect(data))
+        out,report=n.apply_xmp(data,xml,strict=True)
+        self.assertEqual(data,out)
+        self.assertEqual(report["skipped"],{})
+        from xml.etree import ElementTree as ET
+        root=ET.fromstring(xml)
+        desc=root.find(f".//{{{n.RDF}}}Description")
+        desc.set(f"{{{n.CRS}}}HueAdjustmentRed","21")
+        desc.set(f"{{{n.CRS}}}Contrast2012","30")
+        out,report=n.apply_xmp(data,ET.tostring(root),strict=True)
+        self.assertEqual(n.inspect(out)["color_blender"]["red"]["hue"],21)
+        self.assertEqual(n.inspect(out)["parameters"]["contrast"],30)
+        self.assertEqual(n.one(n.parse(out),0x123456),b"unknown")
+        desc.set(f"{{{n.CRS}}}Exposure2012","1.0")
+        with self.assertRaises(ValueError):
+            n.apply_xmp(data,ET.tostring(root),strict=True)
+        self.assertIn("Exposure2012",n.apply_xmp(data,ET.tostring(root))[1]["skipped"])
+    def test_baked_curve(self):
+        import struct
+        raw=bytearray(578);raw[2:8]=bytes([0,255,0,255,1,0]);raw[8]=2;raw[9:13]=bytes([0,10,255,240])
+        struct.pack_into(">257H",raw,64,*[round((10+230*i/256)*32767/255) for i in range(257)])
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        xml=n.export_xmp(n.inspect(data),True)
+        self.assertEqual(len(n.read_xmp(xml)[1]),16)
+        self.assertEqual(n.apply_xmp(data,xml,strict=True)[0],data)
+        xml=xml.replace(b"0, 10",b"0, 20")
+        with self.assertRaises(ValueError):
+            n.apply_xmp(data,xml,strict=True)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

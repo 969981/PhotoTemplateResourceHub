@@ -314,7 +314,134 @@ def edit(data, name=None, changes=None):
     return serialize([(tag,replacements.get(tag,raw)) for tag,raw in records])
 
 XMP_FIELDS={"contrast":"Contrast2012","highlights":"Highlights2012","shadows":"Shadows2012","whites":"Whites2012","blacks":"Blacks2012","saturation":"Saturation"}
-def export_xmp(info):
+
+CRS="http://ns.adobe.com/camera-raw-settings/1.0/"
+RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+def xmp_color_map():
+    result={}
+    for channel in CHANNELS:
+        mapped={"cyan":"Aqua"}.get(channel,channel.title())
+        for a,b in [("hue","HueAdjustment"),("chroma","SaturationAdjustment"),("brightness","LuminanceAdjustment")]:
+            result[b+mapped]=(f"blender.{channel}.{a}",-100,100)
+    for tone,prefix in [("highlights","Highlight"),("midtones","Midtone"),("shadows","Shadow")]:
+        result["ColorGradeMidtoneHue" if tone=="midtones" else "SplitToning"+prefix+"Hue"]=(f"grading.{tone}.hue",0,360)
+        result["ColorGradeMidtoneSat" if tone=="midtones" else "SplitToning"+prefix+"Saturation"]=(f"grading.{tone}.chroma",0,100)
+        result["ColorGrade"+prefix+"Lum"]=(f"grading.{tone}.brightness",-100,100)
+    result["ColorGradeBlending"]=("grading.blending",0,100)
+    result["SplitToningBalance"]=("grading.balance",-100,100)
+    return result
+
+def read_xmp(xml):
+    if len(xml)>2_000_000 or b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
+        raise ValueError("unsupported XML document")
+    root=ET.fromstring(xml)
+    attrs={}; points=None
+    for desc in root.iter(f"{{{RDF}}}Description"):
+        for k,v in desc.attrib.items():
+            if k.startswith("{"+CRS+"}"):
+                name=k.split("}",1)[1]
+                if name in attrs and attrs[name]!=v:
+                    raise ValueError("conflicting XMP property "+name)
+                attrs[name]=v
+        for el in desc:
+            if not el.tag.startswith("{"+CRS+"}"):
+                continue
+            name=el.tag.split("}",1)[1]
+            if name=="ToneCurvePV2012":
+                seq=el.find(f"{{{RDF}}}Seq")
+                if seq is None or points is not None:
+                    raise ValueError("invalid or duplicate XMP curve")
+                points=[]
+                for li in seq:
+                    if li.tag!=f"{{{RDF}}}li":
+                        raise ValueError("invalid curve element")
+                    a,b=(int(v.strip()) for v in (li.text or "").split(","))
+                    points.append([a,b])
+                if not 2<=len(points)<=256 or any(not 0<=z<=255 for p in points for z in p) or any(a[0]>=b[0] for a,b in zip(points,points[1:])):
+                    raise ValueError("invalid curve points")
+            elif len(el)==0 and el.text is not None:
+                if name in attrs and attrs[name]!=el.text:
+                    raise ValueError("conflicting XMP property "+name)
+                attrs[name]=el.text
+            else:
+                attrs.setdefault(name,"[structured property]")
+    return attrs,points
+
+def xmp_points(curve,bake=False):
+    pts=[list(p) for p in curve.get("points",[])]
+    if len(pts)<2 or not curve.get("points_strictly_increasing"):
+        return []
+    if bake:
+        # Sample stored rendered response rather than inventing a gamma formula.
+        # Sixteen points are a bounded approximation for Adobe's curve editor.
+        lut=curve["lut_u16_be"]
+        pts=[]
+        for i in range(16):
+            x=round(i*255/15)
+            t=x*256/255
+            j=min(255,int(t)); f=t-j
+            y=round((lut[j]*(1-f)+lut[j+1]*f)*255/32767)
+            pts.append([x,max(0,min(255,y))])
+    if pts[0][0]>0: pts.insert(0,[0,pts[0][1]])
+    if pts[-1][0]<255: pts.append([255,pts[-1][1]])
+    return pts
+
+def apply_xmp(data,xml,strict=False):
+    info=inspect(data)
+    if info["semantic_status"]!="flexible_color":
+        raise ValueError("Flexible Color template required")
+    attrs,points=read_xmp(xml)
+    base={}; color={}; skipped={}; same=[]
+    metadata={"UUID","Name","PresetType","HasSettings","Version","ProcessVersion","Group","Cluster","SupportsAmount","SupportsColor","SupportsMonochrome"}
+    def numeric(v,lo,hi):
+        try: n=float(v)
+        except (ValueError,TypeError): return None
+        if not math.isfinite(n) or not lo<=n<=hi or n!=int(n): return None
+        return int(n)
+    for k,attribute in XMP_FIELDS.items():
+        if attribute not in attrs: continue
+        val=numeric(attrs[attribute],-100,100)
+        old=info["parameters"].get(k)
+        if val is None or old is None:
+            skipped[attribute]="invalid value or inactive template field"
+        elif old==val:
+            same.append(attribute)
+        else:
+            base[k]=val
+    cmap=xmp_color_map()
+    for attribute,(key,lo,hi) in cmap.items():
+        if attribute not in attrs: continue
+        val=numeric(attrs[attribute],lo,hi)
+        parts=key.split(".")
+        if parts[0]=="blender":
+            old=info.get("color_blender",{}).get(parts[1],{}).get(parts[2])
+        elif len(parts)==3:
+            old=info.get("color_grading",{}).get(parts[1],{}).get(parts[2])
+        else:
+            old=info.get("color_grading",{}).get(parts[1])
+        if val is None or old is None:
+            skipped[attribute]="invalid value or absent template field"
+        elif old==val or (key.endswith(".hue") and parts[0]=="grading" and old%360==val%360):
+            same.append(attribute)
+        else:
+            color[key]=val
+    for attribute in attrs:
+        if attribute not in metadata and attribute not in cmap and attribute not in XMP_FIELDS.values():
+            skipped[attribute]="unmapped Adobe property"
+    if points is not None:
+        curve=info.get("curve",{})
+        if points in [xmp_points(curve),xmp_points(curve,True)]:
+            same.append("ToneCurvePV2012")
+        else:
+            skipped["ToneCurvePV2012"]="modified or new curve requires separately validated LUT generation"
+    if strict and skipped:
+        raise ValueError("unmapped or incompatible fields: "+json.dumps(skipped,sort_keys=True))
+    out=edit(data,changes=base) if base else data
+    if color: out=edit_color(out,color)
+    return out,{"applied_base":base,"applied_color":color,"unchanged":sorted(same),"skipped":skipped,"template_sha256":info["sha256"],"output_sha256":hashlib.sha256(out).hexdigest()}
+
+
+def export_xmp(info,bake_curve=False):
     if info["semantic_status"]!="flexible_color":
         raise ValueError("no verified mapping for non-flexible presets")
     # Explicitly approximate: do not invent camera profile or spatial sharpening mapping.
@@ -353,15 +480,8 @@ def export_xmp(info):
         if v is not None and lo<=v<=hi:
             desc.set(f"{{{c}}}{attribute}",str(v))
     curve=info.get("curve",{})
-    points=curve.get("points",[])
-    if len(points)>=2 and curve.get("points_strictly_increasing"):
-        # Use original control points, not a synthetic LUT. Nikon rendering and
-        # Adobe curve interpolation differ; gamma/levels are not folded in.
-        points=[list(p) for p in points]
-        if points[0][0]>0:
-            points.insert(0,[0,points[0][1]])
-        if points[-1][0]<255:
-            points.append([255,points[-1][1]])
+    points=xmp_points(curve,bake_curve)
+    if points:
         seq=ET.SubElement(ET.SubElement(desc,f"{{{c}}}ToneCurvePV2012"),f"{{{r}}}Seq")
         for a,b in points:
             ET.SubElement(seq,f"{{{r}}}li").text=f"{a}, {b}"
@@ -375,6 +495,7 @@ def batch_xmp(rows,out):
     folder=out/"xmp"
     folder.mkdir(parents=True,exist_ok=True)
     manifest=[]
+    roundtrip=0; baked=0; edited=0
     c="http://ns.adobe.com/camera-raw-settings/1.0/"
     r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     for info in rows:
@@ -383,6 +504,24 @@ def batch_xmp(rows,out):
             item.update(status="skipped",reason="classic mode not validated")
         else:
             xml=export_xmp(info)
+            raw=serialize([(int(rec["tag"],16),bytes.fromhex(rec["hex"])) for rec in info["records"]])
+            restored,report=apply_xmp(raw,xml,strict=True)
+            if restored!=raw or report["skipped"]:
+                raise ValueError("XMP template no-op roundtrip failed")
+            roundtrip+=1
+            baked_xml=export_xmp(info,bake_curve=True)
+            baked_restored,_=apply_xmp(raw,baked_xml,strict=True)
+            if baked_restored!=raw:
+                raise ValueError("baked XMP no-op roundtrip failed")
+            if "curve" in info: baked+=1
+            changed_root=ET.fromstring(xml)
+            changed_desc=changed_root.find(f".//{{{r}}}Description")
+            target=17 if info["color_blender"]["red"]["hue"]!=17 else 18
+            changed_desc.set(f"{{{c}}}HueAdjustmentRed",str(target))
+            changed,change_report=apply_xmp(raw,ET.tostring(changed_root),strict=True)
+            if inspect(changed)["color_blender"]["red"]["hue"]!=target or set(change_report["applied_color"])!={"blender.red.hue"} or change_report["applied_base"]:
+                raise ValueError("XMP edited hue readback failed")
+            edited+=1
             root=ET.fromstring(xml)
             desc=root.find(f".//{{{r}}}Description")
             if desc is None or f"{{{c}}}UUID" not in desc.attrib:
@@ -402,7 +541,7 @@ def batch_xmp(rows,out):
                 item["losses"].append("negative_grading_chroma_clamped")
         manifest.append(item)
     (out/"xmp-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
-    return {"exported":sum(m["status"]=="approximate" for m in manifest),"skipped":sum(m["status"]=="skipped" for m in manifest),"curves":sum(m.get("curve_exported",False) for m in manifest),"grading":sum(m.get("grading_exported",False) for m in manifest),"negative_chroma_clamped":sum("negative_grading_chroma_clamped" in m.get("losses",[]) for m in manifest)}
+    return {"template_noop_verified":roundtrip,"baked_curve_noop_verified":baked,"edited_hue_verified":edited,"exported":sum(m["status"]=="approximate" for m in manifest),"skipped":sum(m["status"]=="skipped" for m in manifest),"curves":sum(m.get("curve_exported",False) for m in manifest),"grading":sum(m.get("grading_exported",False) for m in manifest),"negative_chroma_clamped":sum("negative_grading_chroma_clamped" in m.get("losses",[]) for m in manifest)}
 
 def audit(root,out,expected=None):
     paths=[]
@@ -473,7 +612,8 @@ def main():
     a=sub.add_parser("audit");a.add_argument("root",type=Path);a.add_argument("out",type=Path);a.add_argument("--expected",type=int)
     a=sub.add_parser("inspect");a.add_argument("file",type=Path)
     a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[]);a.add_argument("--color",action="append",default=[]);a.add_argument("--comment")
-    a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True)
+    a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True);a.add_argument("--bake-curve",action="store_true")
+    a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path)
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
@@ -494,7 +634,15 @@ def main():
     elif args.cmd=="xmp":
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")
-        args.out.write_bytes(export_xmp(inspect(args.file.read_bytes())))
+        args.out.write_bytes(export_xmp(inspect(args.file.read_bytes()),args.bake_curve))
+    elif args.cmd=="from-xmp":
+        if args.out.resolve() in {args.file.resolve(),args.template.resolve()} or (args.report and args.report.resolve() in {args.file.resolve(),args.template.resolve(),args.out.resolve()}):
+            p.error("refusing to overwrite inputs or output with report")
+        data,report=apply_xmp(args.template.read_bytes(),args.file.read_bytes(),args.strict)
+        args.out.write_bytes(data)
+        result=json.dumps(report,ensure_ascii=False,indent=2)
+        if args.report: args.report.write_text(result,encoding="utf-8")
+        print(result)
 
 if __name__=="__main__":
     main()

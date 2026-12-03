@@ -41,3 +41,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 增加 24 种 257 项自然样条候选：采样坐标、Gamma（候选十进制编码）、levels 与两种量化。保留原有六种作为基线。候选仅用于误差研究，不修改原始 LUT。
 - XMP 增加三段色轮（SplitToning Shadow/Highlight Hue/Saturation、ColorGrade Midtone、各区 Lum）、混合和平衡，使用原始控制点生成 ToneCurvePV2012。参考 https://github.com/muukii/LightroomPresetControl/blob/main/Example.xmp 。负色度截断，曲线 gamma/levels 未折入，均不保证视觉一致。
 - audit 生成 xmp/*.xmp 及 xmp-manifest.json；UUID 按源路径+SHA 确定性产生；经典 18 个预设跳过，记录原因。只对 XML 结构与参数映射验收，未实际导入 Lightroom；CI 仍仅上传汇总审计，避免未授权派生资源分发。
+
+## V1.5 XMP 反向读取与模板回写
+
+- from-xmp INPUT.xmp TEMPLATE.NP3 OUTPUT.NP3 --strict --report report.json：反向映射基础色调、HSL、分级共最多 41 个数值字段。要求原始 Flexible Color 模板，不从空白创建 NP3；未支持 Adobe 参数逐项记录，严格模式拒绝任何未映射或互斥参数。原始未知字节保留。
+- xmp --approximate --bake-curve：将已有 257 项原始 LUT 采样为 16 个 Adobe 曲线控制点，间接保留原始 levels/Gamma 的影响；不是 Adobe 渲染一致性保证。默认仍用原控制点。改变或新增曲线的反向写入明确拒绝，直到 LUT 生成验证通过。
+- 批量审计增加原始 XMP 回写无变化、baked 曲线回写无变化、修改红色色相回写三类测试；不分发第三方衍生资源。

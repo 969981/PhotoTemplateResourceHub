@@ -1,12 +1,12 @@
 //! Independent display-referred recipe implementation, compatible with V0.8 JS.
-use serde::Deserialize;
+use serde::{Deserialize,Serialize};
 use lut_core::Lut;
 
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Deserialize,Serialize)]
 pub struct Recipe { pub id:String, pub name_zh:String, pub parameters:Parameters }
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Deserialize,Serialize)]
 pub struct Catalog { pub recipes:Vec<Recipe> }
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Parameters {
     pub exposure:f64, pub contrast:f64, pub saturation:f64, pub lift:f64,
@@ -15,13 +15,13 @@ pub struct Parameters {
     #[serde(default)] pub hsl:Vec<Band>,
     #[serde(default)] pub skin_protection:f64,
 }
-#[derive(Debug,Clone,Default,Deserialize)]
+#[derive(Debug,Clone,Default,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Curves {
     pub all:Option<Vec<[f64;2]>>,pub r:Option<Vec<[f64;2]>>,
     pub g:Option<Vec<[f64;2]>>,pub b:Option<Vec<[f64;2]>>,
 }
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Band {pub center:f64,pub width:f64,pub hue:f64,pub saturation:f64,pub lightness:f64}
 fn valid(x:f64,a:f64,b:f64)->bool{x.is_finite()&&(a..=b).contains(&x)}

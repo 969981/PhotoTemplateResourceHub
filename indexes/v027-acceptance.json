@@ -1,0 +1,29 @@
+{
+  "revision": "3dad4fc11c72e283eb079f620be55d7aa45f1c10",
+  "desktop": {
+    "run": 47032754421,
+    "artifact": 15684676226,
+    "bytes": 5079709,
+    "tests": 7,
+    "status": "passed"
+  },
+  "xmp": {
+    "run": 47032754392,
+    "artifact": 15684710728,
+    "files": 451,
+    "converted": 451,
+    "distinct_cube_hashes": 420,
+    "mapped": 64,
+    "observed": 126,
+    "tests": 13
+  },
+  "runs": [
+    47032754434,
+    47032754421,
+    47032754392,
+    47032754363,
+    47032754340
+  ],
+  "all_passed": true,
+  "actual_webview_interaction": "not_tested"
+}

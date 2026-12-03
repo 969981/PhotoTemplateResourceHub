@@ -11,6 +11,7 @@ impl Store{
   CREATE TABLE IF NOT EXISTS local_lut(id TEXT PRIMARY KEY,name TEXT NOT NULL,format TEXT NOT NULL CHECK(format IN ('cube','hald')),size INTEGER NOT NULL CHECK(size BETWEEN 2 AND 65),payload BLOB NOT NULL CHECK(length(payload)<=33554432));
   CREATE TABLE IF NOT EXISTS xmp_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,source_name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm));
   CREATE TABLE IF NOT EXISTS xmp_edit_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,edit_sha256 TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm,edit_sha256));
+  CREATE TABLE IF NOT EXISTS authored_recipe(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -57,6 +58,20 @@ impl Store{
   tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO xmp_edit_origin VALUES(?1,?2,?3,?4,?5)",params![id,p.sha256,p.report.algorithm,edit_sha256,report]).map_err(err)?;
   tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
+ }
+ pub fn save_authored(&mut self,base:&crate::recipe_editor::Draft,changes:&BTreeMap<String,f64>,name:&str)->Result<LocalInfo>{
+  let name=crate::recipe_editor::validate_name(name)?;let draft=base.edited(changes)?;let data=draft.cube()?;
+  let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();let fingerprint=draft.token()?;
+  let report=serde_json::to_string(&serde_json::json!({"schema_version":"1.0","algorithm":crate::recipe_editor::ALGORITHM,"name":name,"recipe_sha256":fingerprint,"draft":draft,"base":base,"changes":changes,"local_id":id})).map_err(err)?;
+  let tx=self.db.transaction().map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO authored_recipe VALUES(?1,?2,?3,?4)",params![id,fingerprint,name,report]).map_err(err)?;
+  tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
+ }
+ pub fn authored_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
+  let mut st=self.db.prepare("SELECT report_json FROM authored_recipe WHERE local_id=?1 ORDER BY recipe_sha256,name LIMIT 32").map_err(err)?;
+  let rows=st.query_map(params![id],|r|r.get::<_,String>(0)).map_err(err)?;
+  let mut out=Vec::new();for row in rows{out.push(serde_json::from_str(&row.map_err(err)?).map_err(err)?);}Ok(out)
  }
  pub fn xmp_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
   let mut st=self.db.prepare("SELECT report_json FROM (SELECT report_json,source_sha256,algorithm,'' AS edit_sha256 FROM xmp_origin WHERE local_id=?1 UNION ALL SELECT report_json,source_sha256,algorithm,edit_sha256 FROM xmp_edit_origin WHERE local_id=?1) ORDER BY source_sha256,algorithm,edit_sha256 LIMIT 32").map_err(err)?;
@@ -129,6 +144,15 @@ mod tests{
   assert!(crate::xmp_import::Pending::from_history(&root.id,wrong).is_err());
   let mut wrong=store.xmp_reports(&root.id).unwrap().remove(0);wrong["report"]["parameters"]["exposure"]=serde_json::json!(1.2);
   assert!(crate::xmp_import::Pending::from_history(&root.id,wrong).is_err());
+ }
+ #[test]fn authored_recipe_dedup_and_provenance(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();let d=crate::recipe_editor::Draft::new("neutral").unwrap();
+  let changes=BTreeMap::from([("exposure".into(),0.4),("gain.2".into(),1.05)]);
+  let a=store.save_authored(&d,&changes,"自定义暖色").unwrap();
+  assert_eq!(a.id,format!("local:{:x}",Sha256::digest(d.edited(&changes).unwrap().cube().unwrap())));
+  assert_eq!(store.save_authored(&d,&changes,"自定义暖色").unwrap().id,a.id);
+  let report=store.authored_reports(&a.id).unwrap();assert_eq!(report.len(),1);assert_eq!(report[0]["draft"]["parameters"]["exposure"],0.4);assert_eq!(report[0]["base"]["parameters"]["exposure"],0.);
+  assert!(store.save_authored(&d,&changes,"  ").is_err());assert_eq!(store.list().unwrap().len(),1);
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

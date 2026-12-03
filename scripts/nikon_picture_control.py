@@ -58,16 +58,50 @@ def one(records, tag):
 def txt(data, encoding="utf-8"):
     return data.split(b"\0",1)[0].decode(encoding,errors="replace")
 
+
+BASE_NAMES={0x0001:"Standard",0x03c2:"Neutral",0x00c3:"Vivid",0x0014:"D2XMode1",0x03d5:"D2XMode2",0x00d6:"D2XMode3",0x0486:"Portrait",0x04c7:"Landscape",0x064d:"Monochrome",0x0020:"Flexible Color"}
+LEGACY_FIELDS=["sharpening","contrast","brightness","saturation","hue","filter_effect","toning_type","toning_strength"]
+CLASSIC_TAGS={"sharpening":(0x600,4),"clarity":(0x700,4),"contrast":(0x800,4),"brightness":(0x900,4),"saturation":(0xa00,4),"hue":(0xb00,4),"filter_effect":(0xc00,1),"toning_type":(0xd00,1),"toning_strength":(0xe00,4),"mid_range_sharpening":(0x1600,4)}
+def scalar(raw, scale):
+    if raw is None:
+        return {"state":"missing","value":None,"raw":None}
+    state={0:"auto_candidate",1:"curve_or_special",255:"not_applicable"}.get(raw,"numeric")
+    return {"state":state,"value":(raw-128)/scale if state=="numeric" else None,"raw":raw}
+def classic_info(records, legacy=None):
+    if legacy is not None:
+        if len(legacy)!=36:
+            return {}
+        code=int.from_bytes(legacy[24:26],"big")
+        fields={k:scalar(legacy[28+i],1) for i,k in enumerate(LEGACY_FIELDS)}
+        return {"base_code":f"0x{code:04x}","base_name":BASE_NAMES.get(code),"modified_raw":legacy[26],"reserved_raw":legacy[27],"fields":fields}
+    mode=one(records,0x300)
+    code=int.from_bytes(mode,"big") if mode and len(mode)==2 else None
+    fields={}
+    for key,(tag,scale) in CLASSIC_TAGS.items():
+        raw=one(records,tag)
+        item=scalar(raw[0] if raw and len(raw)==2 else None,scale)
+        item["raw_hex"]=raw.hex() if raw is not None else None
+        item["tag"]=f"0x{tag:04x}"
+        if raw and len(raw)==2 and raw[1]!=(4 if scale==4 else 0):
+            item.update(state="unverified_encoding",value=None)
+        fields[key]=item
+    return {"base_code":f"0x{code:04x}" if code is not None else None,"base_name":BASE_NAMES.get(code),"fields":fields}
+
 def curve_info(raw):
     result = {"length":len(raw),"raw_hex":raw.hex()}
     if len(raw)!=578:
         return result
     n=raw[8]
     # 55-byte point area between count and 257 x uint16 table.
-    if n<=27:
+    if n<=20:
         result["points"] = [list(raw[i:i+2]) for i in range(9,9+2*n,2)]
     result["lut_u16_be"] = list(struct.unpack_from(">257H",raw,64))
     result["header_hex"] = raw[:8].hex()
+    result["point_count"] = n
+    result["levels"] = {"input_black":raw[2],"input_white":raw[3],"output_min":raw[4],"output_max":raw[5],"gamma_candidate":raw[6]+raw[7]/100}
+    result["lut_layout_evidence"] = {"offset":64,"count":257,"all_15bit":all(x<=32767 for x in result["lut_u16_be"]),"alternative_offset":66,"alternative_count":256,"first_u16":result["lut_u16_be"][0]}
+    pts=result.get("points",[])
+    result["points_strictly_increasing"] = all(a[0]<b[0] for a,b in zip(pts,pts[1:]))
     result["status"] = "candidate_layout_not_render_validated"
     return result
 
@@ -85,9 +119,9 @@ def inspect(data):
         result["name"]=txt(name or b"")
         result["base_mode_hex"]=(mode or b"").hex()
         result["format"]="NP3"
-        result["semantic_status"]="flexible_color" if mode==b"\x00\x20" else "non_flexible_raw_only"
+        result["semantic_status"]="flexible_color" if mode==b"\x00\x20" else "classic_np3_candidate"
     elif legacy and legacy[:4]==b"0100":
-        result.update(version="0100",name=txt(legacy[4:24]),format="NCP",semantic_status="legacy_raw_only")
+        result.update(version="0100",name=txt(legacy[4:24]),format="NCP",semantic_status="legacy_ncp_candidate")
     else:
         result.update(version="unknown",name="",format="unknown",semantic_status="raw_only")
     curve=one(records,2)
@@ -97,6 +131,8 @@ def inspect(data):
     if comment is not None:
         result["comment"]=txt(comment)
     if result["semantic_status"]!="flexible_color":
+        if result["semantic_status"] in {"classic_np3_candidate","legacy_ncp_candidate"}:
+            result["classic"]=classic_info(records,legacy if result["format"]=="NCP" else None)
         return result
     params={}
     states={}
@@ -197,6 +233,11 @@ def audit(root,out,expected=None):
              "versions":dict(collections.Counter(r["version"] for r in rows)),
              "semantic_status":dict(collections.Counter(r["semantic_status"] for r in rows)),
              "curves":sum("curve" in r for r in rows),"comments":sum("comment" in r for r in rows),
+             "classic_base_codes":dict(collections.Counter(str(r["classic"].get("base_code")) for r in rows if "classic" in r)),
+             "curve_layout_257_15bit":sum(r.get("curve",{}).get("lut_layout_evidence",{}).get("all_15bit",False) for r in rows),
+             "curve_first_word":dict(collections.Counter(str(r["curve"]["lut_layout_evidence"]["first_u16"]) for r in rows if "lut_layout_evidence" in r.get("curve",{}))),
+             "curve_point_counts":dict(collections.Counter(str(r["curve"].get("point_count")) for r in rows if "curve" in r)),
+             "curve_points_increasing":sum(r.get("curve",{}).get("points_strictly_increasing",False) for r in rows),
              "tag_lengths":[{"tag":t,"length":n,"count":c} for (t,n),c in sorted(tags.items())],"errors":errors}
     (out/"audit.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     (out/"recipes.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf-8")

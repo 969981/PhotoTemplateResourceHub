@@ -23,3 +23,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - XMP 仅实验性基本色调和 HSL 映射（Cyan→Aqua）；不映射基础相机配置、曲线、锐化或色彩分级。非 Flexible Color 拒绝转换。尚未 Lightroom 导入或色彩标定。
 - JSON/CSV/SQLite 生成到本地指定路径；不提交或重新分发第三方原始预设及派生库，许可证待核对。
 - 本阶段 Python 参考实现用于验证格式，后续再移植 Rust，暂不变更已有 Rust 工作区。
+
+## V1.2 经典模式与曲线证据
+
+- 0100 固定记录与 0310 非 Flexible Color 分别进入候选语义路径；原始值、特殊码与类型字节均保留，不将候选参数用于 XMP 或编辑。
+- 经典字段依据 [NCP community specification](https://monochrome.sutic.nu/2026/08/14/nikon-custom-picture-controls-recipes.html) 与 [classic tagged parser](https://github.com/tvgenious89/nikon-pc/blob/main/assets/js/core.js)。基础枚举未识别时保留数值，不猜测名称。
+- 曲线布局有 257×uint16 (offset 64) 与 256×uint16 (offset 66) 两种社区解释；见 [Horshack](https://github.com/horshack-dpreview/NikonPictureControlsDev) 与 NCP community specification。新增全量 15-bit 范围、首字、点数及 X 坐标顺序统计，不把范围检查视为渲染证明。曲线编辑仍禁用。

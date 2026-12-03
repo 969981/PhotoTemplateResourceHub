@@ -28,6 +28,24 @@ class TestNikon(unittest.TestCase):
         self.assertIsNone(n.inspect(fixture(True))["parameters"]["contrast"])
         with self.assertRaises(ValueError):
             n.edit(fixture(True),changes={"contrast":10})
+    def test_classic_legacy(self):
+        raw=b"0100"+b"Legacy".ljust(20,b"\0")+b"\x03\xc2\x02\xff\x85\x01\x01\x80\x81\xff\xff\xff"
+        out=n.inspect(n.serialize([(1,raw)]))
+        self.assertEqual(out["classic"]["base_name"],"Neutral")
+        self.assertEqual(out["classic"]["fields"]["sharpening"]["value"],5)
+        self.assertIsNone(out["classic"]["fields"]["contrast"]["value"])
+    def test_classic_np3(self):
+        records=[(0x100,b"0310"),(0x300,b"\x00\x01"),(0x600,b"\x8c\x04"),(0x800,b"\x01\x04")]
+        out=n.inspect(n.serialize(records))
+        self.assertEqual(out["classic"]["fields"]["sharpening"]["value"],3)
+        self.assertIsNone(out["classic"]["fields"]["contrast"]["value"])
+    def test_curve_layout(self):
+        raw=bytearray(578);raw[8]=2;raw[9:13]=bytes([0,0,255,255])
+        raw[576:578]=b"\x7f\xff"
+        out=n.curve_info(bytes(raw))
+        self.assertEqual(len(out["lut_u16_be"]),257)
+        self.assertEqual(out["points"],[[0,0],[255,255]])
+        self.assertTrue(out["lut_layout_evidence"]["all_15bit"])
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

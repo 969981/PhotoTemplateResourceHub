@@ -69,6 +69,28 @@ class TestNikon(unittest.TestCase):
         scores=n.curve_fit(n.curve_info(bytes(raw)))
         self.assertLess(scores["257_linear"]["mae"],0.51)
         self.assertGreater(scores["256_skip_first_linear"]["mae"],10)
+    def test_extended_xmp(self):
+        import struct
+        raw=bytearray(578);raw[2:8]=bytes([0,255,0,255,1,0]);raw[8]=2;raw[9:13]=bytes([0,10,255,240])
+        struct.pack_into(">257H",raw,64,*[round((10+230*i/256)*32767/255) for i in range(257)])
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        info=n.inspect(data)
+        self.assertEqual(len(info["curve"]["fit_candidates"]),30)
+        xml=n.export_xmp(info)
+        self.assertIn(b"ToneCurvePV2012",xml)
+        self.assertIn(b"ColorGradeMidtoneHue",xml)
+        self.assertIn(b"0, 10",xml)
+        self.assertNotIn(b"Contrast2012",xml)
+    def test_batch_xmp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            info=n.inspect(fixture());info["path"]="a.NP3"
+            second=dict(info,path="b.NP3")
+            result=n.batch_xmp([info,second],Path(tmp))
+            self.assertEqual(result["exported"],2)
+            from xml.etree import ElementTree as ET
+            ns="{http://ns.adobe.com/camera-raw-settings/1.0/}UUID"
+            ids=[next(e.attrib[ns] for e in ET.parse(p).iter() if ns in e.attrib) for p in (Path(tmp)/"xmp").glob("*.xmp")]
+            self.assertEqual(len(set(ids)),2)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

@@ -11,6 +11,8 @@ import hashlib
 import json
 import sqlite3
 import struct
+import uuid
+import math
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -138,6 +140,32 @@ def curve_fit(curve):
             pred=[at(i*255/(len(actual)-1),method=="natural_cubic")*32767/255 for i in range(len(actual))]
             diffs=[abs(a-b) for a,b in zip(actual,pred)]
             scores[label+"_"+method]={"mae":sum(diffs)/len(diffs),"rmse":(sum(d*d for d in diffs)/len(diffs))**.5,"max_error":max(diffs)}
+    # Additional hypotheses: sample grid, 15-bit quantization, gamma and levels.
+    levels=curve["levels"]
+    g=levels["gamma_candidate"]
+    low,high=levels["input_black"],levels["input_white"]
+    omin,omax=levels["output_min"],levels["output_max"]
+    if high>low and omax>=omin and g>0:
+        clamp=lambda v: max(0,min(1,v))
+        for grid in ("255_over_256","256_clamp"):
+            for transform in ("none","gamma_before","gamma_after","levels_before","levels_after","levels_gamma_before"):
+                for quant in ("round32767","floor32768"):
+                    pred=[]
+                    for i in range(257):
+                        v=i*255/256 if grid=="255_over_256" else min(i,255)
+                        if transform in {"levels_before","levels_gamma_before"}:
+                            v=clamp((v-low)/(high-low))*255
+                        if transform in {"gamma_before","levels_gamma_before"}:
+                            v=clamp(v/255)**(1/g)*255
+                        z=at(v,True)/255
+                        if transform=="gamma_after":
+                            z=clamp(z)**(1/g)
+                        if transform in {"levels_after","levels_gamma_before"}:
+                            z=(omin+(omax-omin)*z)/255
+                        n=round(clamp(z)*32767) if quant=="round32767" else min(32767,math.floor(clamp(z)*32768))
+                        pred.append(n)
+                    diffs=[abs(a-b) for a,b in zip(lut,pred)]
+                    scores[grid+"_"+transform+"_"+quant]={"mae":sum(diffs)/len(diffs),"rmse":(sum(d*d for d in diffs)/len(diffs))**.5,"max_error":max(diffs)}
     return scores
 
 def edit_comment(data, comment):
@@ -289,13 +317,13 @@ XMP_FIELDS={"contrast":"Contrast2012","highlights":"Highlights2012","shadows":"S
 def export_xmp(info):
     if info["semantic_status"]!="flexible_color":
         raise ValueError("no verified mapping for non-flexible presets")
-    # Explicitly approximate and limited: no invented profile, curve, sharpening or color grade.
+    # Explicitly approximate: do not invent camera profile or spatial sharpening mapping.
     x="adobe:ns:meta/"; r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"; c="http://ns.adobe.com/camera-raw-settings/1.0/"
     for prefix,ns in [("x",x),("rdf",r),("crs",c)]:
         ET.register_namespace(prefix,ns)
     root=ET.Element(f"{{{x}}}xmpmeta")
     rdf=ET.SubElement(root,f"{{{r}}}RDF")
-    desc=ET.SubElement(rdf,f"{{{r}}}Description",{f"{{{r}}}about":"",f"{{{c}}}PresetType":"Normal"})
+    desc=ET.SubElement(rdf,f"{{{r}}}Description",{f"{{{r}}}about":"",f"{{{c}}}PresetType":"Normal",f"{{{c}}}UUID":uuid.uuid5(uuid.NAMESPACE_URL,"nikon:"+info["sha256"]).hex.upper(),f"{{{c}}}HasSettings":"True"})
     for k,v in XMP_FIELDS.items():
         val=info["parameters"].get(k)
         if val is not None:
@@ -306,10 +334,75 @@ def export_xmp(info):
         for a,b in [("hue","HueAdjustment"),("chroma","SaturationAdjustment"),("brightness","LuminanceAdjustment")]:
             if -100<=values[a]<=100:
                 desc.set(f"{{{c}}}{b}{mapped}",str(values[a]))
+    # Saturation is non-negative in Adobe grading. Preserve loss information separately.
+    grade=info.get("color_grading",{})
+    for tone,prefix in [("highlights","Highlight"),("midtones","Midtone"),("shadows","Shadow")]:
+        v=grade.get(tone)
+        if v is None:
+            continue
+        if 0<=v["hue"]<=360:
+            key="ColorGradeMidtoneHue" if tone=="midtones" else "SplitToning"+prefix+"Hue"
+            desc.set(f"{{{c}}}{key}",str(v["hue"]%360))
+        if -100<=v["chroma"]<=100:
+            key="ColorGradeMidtoneSat" if tone=="midtones" else "SplitToning"+prefix+"Saturation"
+            desc.set(f"{{{c}}}{key}",str(max(0,v["chroma"])))
+        if -100<=v["brightness"]<=100:
+            desc.set(f"{{{c}}}ColorGrade{prefix}Lum",str(v["brightness"]))
+    for key,attribute,lo,hi in [("blending","ColorGradeBlending",0,100),("balance","SplitToningBalance",-100,100)]:
+        v=grade.get(key)
+        if v is not None and lo<=v<=hi:
+            desc.set(f"{{{c}}}{attribute}",str(v))
+    curve=info.get("curve",{})
+    points=curve.get("points",[])
+    if len(points)>=2 and curve.get("points_strictly_increasing"):
+        # Use original control points, not a synthetic LUT. Nikon rendering and
+        # Adobe curve interpolation differ; gamma/levels are not folded in.
+        points=[list(p) for p in points]
+        if points[0][0]>0:
+            points.insert(0,[0,points[0][1]])
+        if points[-1][0]<255:
+            points.append([255,points[-1][1]])
+        seq=ET.SubElement(ET.SubElement(desc,f"{{{c}}}ToneCurvePV2012"),f"{{{r}}}Seq")
+        for a,b in points:
+            ET.SubElement(seq,f"{{{r}}}li").text=f"{a}, {b}"
     name=ET.SubElement(desc,f"{{{c}}}Name")
     alt=ET.SubElement(name,f"{{{r}}}Alt")
     ET.SubElement(alt,f"{{{r}}}li",{"{http://www.w3.org/XML/1998/namespace}lang":"x-default"}).text=info["name"]+" (Nikon approximate)"
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)
+
+
+def batch_xmp(rows,out):
+    folder=out/"xmp"
+    folder.mkdir(parents=True,exist_ok=True)
+    manifest=[]
+    c="http://ns.adobe.com/camera-raw-settings/1.0/"
+    r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    for info in rows:
+        item={"source":info["path"],"source_sha256":info["sha256"]}
+        if info["semantic_status"]!="flexible_color":
+            item.update(status="skipped",reason="classic mode not validated")
+        else:
+            xml=export_xmp(info)
+            root=ET.fromstring(xml)
+            desc=root.find(f".//{{{r}}}Description")
+            if desc is None or f"{{{c}}}UUID" not in desc.attrib:
+                raise ValueError("invalid XMP preset structure")
+            path_id=hashlib.sha256(info["path"].encode("utf-8")).hexdigest()[:24]
+            # Unique deterministic ID per source path (duplicate content may occur).
+            desc.set(f"{{{c}}}UUID",uuid.uuid5(uuid.NAMESPACE_URL,"nikon:"+info["path"]+":"+info["sha256"]).hex.upper())
+            xml=ET.tostring(root,encoding="utf-8",xml_declaration=True)
+            ET.fromstring(xml)
+            fn=path_id+".xmp"
+            (folder/fn).write_bytes(xml)
+            item.update(status="approximate",file=fn,sha256=hashlib.sha256(xml).hexdigest(),
+                curve_exported=desc.find(f"{{{c}}}ToneCurvePV2012") is not None,
+                grading_exported=f"{{{c}}}ColorGradeMidtoneHue" in desc.attrib,
+                losses=["camera_profile","rendering_engine","sharpening_clarity","curve_levels_gamma_not_mapped"])
+            if any(info.get("color_grading",{}).get(t,{}).get("chroma",0)<0 for t in TONES):
+                item["losses"].append("negative_grading_chroma_clamped")
+        manifest.append(item)
+    (out/"xmp-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
+    return {"exported":sum(m["status"]=="approximate" for m in manifest),"skipped":sum(m["status"]=="skipped" for m in manifest),"curves":sum(m.get("curve_exported",False) for m in manifest),"grading":sum(m.get("grading_exported",False) for m in manifest),"negative_chroma_clamped":sum("negative_grading_chroma_clamped" in m.get("losses",[]) for m in manifest)}
 
 def audit(root,out,expected=None):
     paths=[]
@@ -345,8 +438,9 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
+             "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
              "versions":dict(collections.Counter(r["version"] for r in rows)),
              "semantic_status":dict(collections.Counter(r["semantic_status"] for r in rows)),

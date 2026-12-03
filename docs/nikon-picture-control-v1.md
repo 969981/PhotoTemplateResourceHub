@@ -35,3 +35,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 比较 257 项、跳过首项的 256 项、跳过末项的 256 项，各用线性和自然三次样条；报告 MAE/RMSE/MAX。未建模 gamma/levels/尼康渲染，不代表恢复原版算法。
 - 支持 edit --color blender.red.hue=17 --color grading.shadows.hue=245；保留高位标志与非目标记录。真实样本验证三个代表字段。
 - 支持 edit --comment "new text"，仅限已有 NUL 填充备注，固定长度，不修改标志；新增/扩容未支持。
+
+## V1.4 曲线候选与批量 XMP
+
+- 增加 24 种 257 项自然样条候选：采样坐标、Gamma（候选十进制编码）、levels 与两种量化。保留原有六种作为基线。候选仅用于误差研究，不修改原始 LUT。
+- XMP 增加三段色轮（SplitToning Shadow/Highlight Hue/Saturation、ColorGrade Midtone、各区 Lum）、混合和平衡，使用原始控制点生成 ToneCurvePV2012。参考 https://github.com/muukii/LightroomPresetControl/blob/main/Example.xmp 。负色度截断，曲线 gamma/levels 未折入，均不保证视觉一致。
+- audit 生成 xmp/*.xmp 及 xmp-manifest.json；UUID 按源路径+SHA 确定性产生；经典 18 个预设跳过，记录原因。只对 XML 结构与参数映射验收，未实际导入 Lightroom；CI 仍仅上传汇总审计，避免未授权派生资源分发。

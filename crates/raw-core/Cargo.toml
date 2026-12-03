@@ -1,0 +1,8 @@
+[package]
+name = "raw-core"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+rawloader = "=0.37.1"
+serde.workspace = true
+serde_json.workspace = true

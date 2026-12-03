@@ -8,6 +8,15 @@ fn cube(lut:&Lut,path:&Path)->Result<(),Box<dyn Error>>{
 fn main()->Result<(),Box<dyn Error>>{
  let args:Vec<String>=std::env::args().collect();let c=recipe_core::catalog()?;
  match args.get(1).map(String::as_str){
+ Some("raw-info") if args.len()==3=>{
+   let raw=raw_core::decode(Path::new(&args[2]))?;
+   println!("{}",serde_json::to_string_pretty(&raw_core::metadata(&raw)?)?);
+ },
+ Some("raw-linear-stats") if args.len()==3=>{
+   let raw=raw_core::decode(Path::new(&args[2]))?;
+   let linear=raw_core::camera_linear(&raw)?;
+   println!("{}",serde_json::to_string_pretty(&raw_core::stats(&linear)?)?);
+ },
  Some("list") if args.len()==2=>for r in &c.recipes{println!("{}\t{}",r.id,r.name_zh);},
  Some("cube") if args.len()==5=>{let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;cube(&r.parameters.generate(args[3].parse()?)?,Path::new(&args[4]))?;},
  Some("hald-cube") if args.len()==4=>{
@@ -58,6 +67,6 @@ fn main()->Result<(),Box<dyn Error>>{
      im.write_to(&mut BufWriter::new(file),image::ImageFormat::Png)?;println!("{}",dest.display());
    }
  },
- _=>return Err("usage: photo-cli list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
+ _=>return Err("usage: photo-cli raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
  };Ok(())
 }

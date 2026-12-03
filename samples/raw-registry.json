@@ -1,0 +1,11 @@
+[
+  {
+    "id": "nikon-z6-nef",
+    "url": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Nikon-Z6.NEF",
+    "sha256": "8ca94584578b35a422744c1a610174ce37df0691588edfdecaec3111b3fbbb02",
+    "size_bytes": 25994889,
+    "license_declaration": "CC0-1.0 (mirror declaration; original photographer via raw.pixls.us)",
+    "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
+    "publication_status": "transient_test_only"
+  }
+]

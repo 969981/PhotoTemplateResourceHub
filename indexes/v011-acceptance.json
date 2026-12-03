@@ -1,0 +1,12 @@
+{
+  "revision": "5611697e1848a537ba0754521ce3596037bc4f14",
+  "accepted": false,
+  "failed_runs": [
+    46891645702,
+    46891645688,
+    46891645641,
+    46891645606
+  ],
+  "reason": "lcms2 6.2.0 yanked; Cargo dependency resolution failed before compilation",
+  "repair": "pin 6.3.0; rerun required"
+}

@@ -1,0 +1,20 @@
+{
+  "revision": "857f677828f3a973be562336bc53d243fd766273",
+  "desktop": {
+    "run": 47006655683,
+    "artifact": 15672881650,
+    "size": 3515224,
+    "backend_tests": 1,
+    "status": "passed"
+  },
+  "cli": {
+    "run": 47006656055,
+    "artifact": 15673346941,
+    "status": "passed"
+  },
+  "validate": {
+    "run": 47006655682,
+    "status": "passed"
+  },
+  "webview_interaction": "not_tested"
+}

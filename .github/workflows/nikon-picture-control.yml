@@ -1,0 +1,32 @@
+name: Nikon Picture Control audit
+on:
+  push:
+    branches: ['research/nikon-picture-control-v1']
+  pull_request:
+    paths:
+      - 'scripts/nikon_picture_control.py'
+      - 'scripts/test_nikon_picture_control.py'
+      - '.github/workflows/nikon-picture-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts -p test_nikon_picture_control.py
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: nikon-source
+          persist-credentials: false
+      - run: python scripts/nikon_picture_control.py audit nikon-source out/nikon --expected 282
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nikon-audit-summary
+          path: out/nikon/audit.json

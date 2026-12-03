@@ -47,7 +47,7 @@ pub fn open_raw(path:&Path,exe:&Path,options:RawOptions)->Result<Session>{
  let m=color_core::normalize(im,None,color_core::Policy::AssumeSrgbIfMissing).map_err(err)?;
  let name=path.file_name().ok_or("invalid filename")?.to_string_lossy().into_owned();
  let identity=format!("{:x}",Sha256::digest(serde_json::to_vec(&(source,backend,&options)).map_err(err)?));
- let preview=m.image.thumbnail(1024,1024);
+ let preview=if m.image.width()>1024||m.image.height()>1024{m.image.thumbnail(1024,1024)}else{m.image.clone()};
  Ok(Session{full:m.image,preview,icc:m.output_icc,name,source:"libraw_srgb".into(),identity})
 }
 pub fn open(path:&Path,assume_srgb:bool)->Result<Session>{
@@ -56,7 +56,7 @@ pub fn open(path:&Path,assume_srgb:bool)->Result<Session>{
  let m=color_core::open(path,policy).map_err(err)?;
  if hash_file(path)?!=identity{return Err("source changed during import".into());}
  let name=path.file_name().ok_or("invalid filename")?.to_string_lossy().into_owned();
- let preview=m.image.thumbnail(1024,1024);
+ let preview=if m.image.width()>1024||m.image.height()>1024{m.image.thumbnail(1024,1024)}else{m.image.clone()};
  Ok(Session{full:m.image,preview,icc:m.output_icc,name,source:m.source,identity})
 }
 pub fn opened(s:&Session)->Result<Opened>{Ok(Opened{name:s.name.clone(),width:s.full.width(),height:s.full.height(),source:s.source.clone(),preview:encode(&s.preview,&s.icc)?})}

@@ -6,7 +6,8 @@
   },
   "desktop": {
     "run": 47007777959,
-    "status": "in_progress_at_check"
+    "status": "failed",
+    "reason": "thumbnail enlarged 6x4 test image to 1024x683, histogram 699392 instead of 24; use downscale-only preview"
   },
   "all_passed": false
 }

@@ -1,0 +1,10 @@
+{
+  "identifier": "main-window",
+  "description": "Only the local main window may invoke application commands",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

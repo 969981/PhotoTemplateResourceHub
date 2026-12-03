@@ -1,0 +1,45 @@
+{
+  "revision": "6d3b3625096157654b300601f7269db31f5d4a42",
+  "windows": {
+    "run": 47003842143,
+    "artifact": 15669364786,
+    "size": 1349249,
+    "status": "passed"
+  },
+  "raw": {
+    "run": 47003842047,
+    "files": 5,
+    "full_renders": 10,
+    "half_renders": 1,
+    "dimensions": {
+      "nikon-z6-nef": [
+        6064,
+        4040
+      ],
+      "nikon-p1000-nrw": [
+        4624,
+        3470
+      ],
+      "canon-5d4-cr2": [
+        6744,
+        4502
+      ],
+      "sony-a7iii-arw": [
+        6024,
+        4024
+      ],
+      "fujifilm-xt4-raf": [
+        6246,
+        4170
+      ]
+    }
+  },
+  "icc_run": 47003842059,
+  "parity_run": 47003842105,
+  "hald_run": 47003842230,
+  "validate": {
+    "run": 47003842228,
+    "status": "failed",
+    "reason": "standalone test_windows_cli executes on unittest discovery import"
+  }
+}

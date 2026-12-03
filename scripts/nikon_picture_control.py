@@ -405,6 +405,82 @@ def generate_lut(points, levels, endpoint='clamp', quantization='round32767'):
         result.append(round(value*32767) if quantization=='round32767' else math.floor(value*32767+0.5) if quantization=='half_up32767' else min(32767,math.floor(value*32768)))
     return result
 
+
+DEFAULT_CURVE_LEVELS={"input_black":0,"input_white":255,"output_min":0,"output_max":255,"gamma_candidate":1.0}
+def new_curve_block(points):
+    lut=generate_lut(points,DEFAULT_CURVE_LEVELS)
+    raw=bytearray(578)
+    raw[:8]=bytes.fromhex("493000ff00ff0100")
+    raw[8]=len(points)
+    raw[9:9+2*len(points)]=bytes(v for p in points for v in p)
+    struct.pack_into(">257H",raw,64,*lut)
+    return bytes(raw)
+
+def curve_mode(data,points=None,restore=None,experimental=False):
+    """Add or remove a curve only for the observed five-tag 01 01 transition."""
+    if not experimental:
+        raise ValueError("experimental mode required")
+    records=parse(data)
+    info=inspect(data,fit_curves=False)
+    if info["semantic_status"]!="flexible_color":
+        raise ValueError("Flexible Color template required")
+    tags={FIELDS[k][0]:k for k in CURVE_EXCLUSIVE}
+    original=one(records,2)
+    if points is not None:
+        if original is not None:
+            raise ValueError("curve already exists; use edit-curve")
+        for tag,key in tags.items():
+            raw=one(records,tag)
+            if raw is None or len(raw)!=2 or raw[1]!=1 or info["parameter_states"][key]!="numeric":
+                raise ValueError("unverified scalar state: "+key)
+        # All observed curve records follow the base fields and optional comment.
+        if records[-1][0] not in (0x2000,0x10100):
+            raise ValueError("unverified final record ordering")
+        return serialize([(t,b"\x01\x01" if t in tags else v) for t,v in records]+[(2,new_curve_block(points))])
+    if original is None:
+        raise ValueError("no existing curve")
+    if restore is None or set(restore)!=CURVE_EXCLUSIVE:
+        raise ValueError("explicit values for all five scalar fields required")
+    replacements={}
+    for tag,key in tags.items():
+        if one(records,tag)!=b"\x01\x01":
+            raise ValueError("unverified curve marker: "+key)
+        value=restore[key]
+        if type(value) is not int or not -100<=value<=100:
+            raise ValueError("invalid scalar restore value: "+key)
+        replacements[tag]=bytes([128+value,1])
+    return serialize([(t,replacements.get(t,v)) for t,v in records if t!=2])
+
+def verify_curve_mode(data,info):
+    if info["semantic_status"]!="flexible_color":
+        return None
+    records=parse(data)
+    tags={FIELDS[k][0] for k in CURVE_EXCLUSIVE}
+    old=one(records,2)
+    if old is None:
+        if records[-1][0] not in (0x2000,0x10100) or any(one(records,t) is None or len(one(records,t))!=2 or one(records,t)[1]!=1 for t in tags) or any(info["parameter_states"][k]!="numeric" for k in CURVE_EXCLUSIVE):
+            return "unsupported_add"
+        values={k:int(info["parameters"][k]) for k in CURVE_EXCLUSIVE}
+        added=curve_mode(data,[[0,0],[128,128],[255,255]],experimental=True)
+        ar=parse(added)
+        if len(ar)!=len(records)+1 or ar[-1][0]!=2 or any(one(ar,t)!=b"\x01\x01" for t in tags):
+            raise ValueError("curve addition readback")
+        if any(a!=b for a,b in zip(records,ar) if a[0] not in tags):
+            raise ValueError("unrelated addition bytes changed")
+        if curve_mode(added,restore=values,experimental=True)!=data:
+            raise ValueError("curve addition removal roundtrip")
+        return "add_remove_verified"
+    if any(one(records,t)!=b"\x01\x01" for t in tags):
+        return "unsupported_remove"
+    removed=curve_mode(data,restore={k:0 for k in CURVE_EXCLUSIVE},experimental=True)
+    rr=parse(removed)
+    if one(rr,2) is not None or any(one(rr,t)!=b"\x80\x01" for t in tags):
+        raise ValueError("curve removal readback")
+    if [(t,v) for t,v in records if t not in tags and t!=2]!=[(t,v) for t,v in rr if t not in tags]:
+        raise ValueError("unrelated removal bytes changed")
+    return "remove_verified"
+
+
 def edit_curve(data, points, experimental=False, resize=False):
     if not experimental:
         raise ValueError("experimental curve writing requires explicit opt-in")
@@ -715,12 +791,12 @@ def xmp_points(curve,bake=False):
     if pts[-1][0]<255: pts.append([255,pts[-1][1]])
     return pts
 
-def apply_xmp(data,xml,strict=False):
+def apply_xmp(data,xml,strict=False,experimental_curve=False):
     info=inspect(data,fit_curves=False)
     if info["semantic_status"]!="flexible_color":
         raise ValueError("Flexible Color template required")
     attrs,points=read_xmp(xml)
-    base={}; color={}; skipped={}; same=[]
+    base={}; color={}; skipped={}; same=[]; curve_output=None
     metadata={"UUID","Name","PresetType","HasSettings","Version","ProcessVersion","Group","Cluster","SupportsAmount","SupportsColor","SupportsMonochrome"}
     def numeric(v,lo,hi):
         try: n=float(v)
@@ -761,13 +837,31 @@ def apply_xmp(data,xml,strict=False):
         curve=info.get("curve",{})
         if points in [xmp_points(curve),xmp_points(curve,True)]:
             same.append("ToneCurvePV2012")
+        elif experimental_curve:
+            try:
+                if not 2<=len(points)<=20: raise ValueError("curve must contain 2..20 points")
+                if curve:
+                    if curve["levels"]!=DEFAULT_CURVE_LEVELS:
+                        raise ValueError("non-default template levels; explicit normalization not yet supported")
+                    curve_output=edit_curve(data,points,True,True)
+                else:
+                    curve_output=curve_mode(data,points=points,experimental=True)
+            except ValueError as e:
+                skipped["ToneCurvePV2012"]=str(e)
         else:
-            skipped["ToneCurvePV2012"]="modified or new curve requires separately validated LUT generation"
+            skipped["ToneCurvePV2012"]="modified or new curve requires experimental opt-in"
+    if curve_output is not None:
+        for key in CURVE_EXCLUSIVE:
+            attribute=XMP_FIELDS[key]
+            if key in base:
+                skipped[attribute]="curve mode disables scalar changes"
+                del base[key]
     if strict and skipped:
         raise ValueError("unmapped or incompatible fields: "+json.dumps(skipped,sort_keys=True))
-    out=edit(data,changes=base) if base else data
+    out=curve_output if curve_output is not None else data
+    out=edit(out,changes=base) if base else out
     if color: out=edit_color(out,color)
-    return out,{"applied_base":base,"applied_color":color,"unchanged":sorted(same),"skipped":skipped,"template_sha256":info["sha256"],"output_sha256":hashlib.sha256(out).hexdigest()}
+    return out,{"applied_curve_experimental":curve_output is not None,"applied_base":base,"applied_color":color,"unchanged":sorted(same),"skipped":skipped,"template_sha256":info["sha256"],"output_sha256":hashlib.sha256(out).hexdigest()}
 
 
 def export_xmp(info,bake_curve=False):
@@ -945,7 +1039,7 @@ def audit(root,out,expected=None):
         if p.suffix.lower() in {".np3",".np2",".ncp"} or (not p.suffix and p.read_bytes()[:4]==MAGIC):
             paths.append(p)
     out.mkdir(parents=True,exist_ok=True)
-    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list); mutations=collections.defaultdict(collections.Counter); curve_edits=0; residuals=[]; json_verified=0; resize_counts=collections.Counter()
+    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list); mutations=collections.defaultdict(collections.Counter); curve_edits=0; residuals=[]; json_verified=0; resize_counts=collections.Counter(); mode_counts=collections.Counter(); xmp_curve_counts=collections.Counter()
     for p in paths:
         rel=p.relative_to(root).as_posix()
         try:
@@ -957,6 +1051,21 @@ def audit(root,out,expected=None):
             if restore_json(json.loads(json.dumps(info)))!=data:
                 raise ValueError("JSON restore mismatch")
             json_verified+=1
+            mode_status=verify_curve_mode(data,info)
+            if mode_status: mode_counts[mode_status]+=1
+            if mode_status=="add_remove_verified" or (mode_status=="remove_verified" and info["curve"]["levels"]==DEFAULT_CURVE_LEVELS):
+                pts=[[0,1],[128,126],[255,254]]
+                node=ET.Element(f"{{{RDF}}}Description"); seq=ET.SubElement(ET.SubElement(node,f"{{{CRS}}}ToneCurvePV2012"),f"{{{RDF}}}Seq")
+                for x,y in pts: ET.SubElement(seq,f"{{{RDF}}}li").text=f"{x}, {y}"
+                try:
+                    modified,report=apply_xmp(data,ET.tostring(node),strict=True,experimental_curve=True)
+                except ValueError:
+                    xmp_curve_counts["unsupported_template"]+=1
+                else:
+                    if not report["applied_curve_experimental"] or curve_info(one(parse(modified),2))["points"]!=pts:
+                        raise ValueError("XMP curve readback")
+                    xmp_curve_counts["verified"]+=1
+            elif mode_status: xmp_curve_counts["unsupported_template"]+=1
             resize_status=verify_resize(data,info)
             if resize_status: resize_counts[resize_status]+=1
             for field,status in verify_xmp_fields(data,info).items():
@@ -982,7 +1091,7 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"gamma_study":summarize_gamma(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"curve_mode_transitions":dict(mode_counts),"xmp_experimental_curve_import":dict(xmp_curve_counts),"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"gamma_study":summarize_gamma(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
              "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
@@ -1019,10 +1128,12 @@ def main():
     a=sub.add_parser("inspect");a.add_argument("file",type=Path)
     a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[]);a.add_argument("--color",action="append",default=[]);a.add_argument("--comment")
     a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True);a.add_argument("--bake-curve",action="store_true")
-    a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path)
+    a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path);a.add_argument("--experimental-curve",action="store_true")
     a=sub.add_parser("edit-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True);a.add_argument("--resize",action="store_true")
     a=sub.add_parser("from-json");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--source-path")
     a=sub.add_parser("audit-external");a.add_argument("root",type=Path);a.add_argument("out",type=Path);a.add_argument("--expected",type=int)
+    a=sub.add_parser("add-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
+    a=sub.add_parser("remove-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--restore",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
@@ -1046,6 +1157,12 @@ def main():
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")
         args.out.write_bytes(export_xmp(inspect(args.file.read_bytes()),args.bake_curve))
+    elif args.cmd in {"add-curve","remove-curve"}:
+        settings=args.points if args.cmd=="add-curve" else args.restore
+        if args.out.resolve() in {args.file.resolve(),settings.resolve()}: p.error("refusing to overwrite input")
+        value=json.loads(settings.read_text(encoding="utf-8"))
+        kwargs={"points":value} if args.cmd=="add-curve" else {"restore":value}
+        args.out.write_bytes(curve_mode(args.file.read_bytes(),experimental=args.experimental,**kwargs))
     elif args.cmd=="edit-curve":
         if args.out.resolve() in {args.file.resolve(),args.points.resolve()}:
             p.error("refusing to overwrite input")
@@ -1057,7 +1174,7 @@ def main():
     elif args.cmd=="from-xmp":
         if args.out.resolve() in {args.file.resolve(),args.template.resolve()} or (args.report and args.report.resolve() in {args.file.resolve(),args.template.resolve(),args.out.resolve()}):
             p.error("refusing to overwrite inputs or output with report")
-        data,report=apply_xmp(args.template.read_bytes(),args.file.read_bytes(),args.strict)
+        data,report=apply_xmp(args.template.read_bytes(),args.file.read_bytes(),args.strict,args.experimental_curve)
         args.out.write_bytes(data)
         result=json.dumps(report,ensure_ascii=False,indent=2)
         if args.report: args.report.write_text(result,encoding="utf-8")

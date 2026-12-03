@@ -200,6 +200,39 @@ class TestNikon(unittest.TestCase):
             import json
             audit=json.loads((Path(tmp)/"out"/"external-audit.json").read_text())
             self.assertEqual(audit["exact_curves"],1)
+    def test_curve_mode_transitions(self):
+        # Match observed final record ordering; synthetic fixture has extra unknown tag.
+        data=n.serialize([(t,v) for t,v in n.parse(fixture()) if t!=0x123456])
+        values={k:0 for k in n.CURVE_EXCLUSIVE}
+        points=[[0,0],[128,120],[255,255]]
+        added=n.curve_mode(data,points=points,experimental=True)
+        self.assertEqual(n.inspect(added)["curve"]["points"],points)
+        self.assertEqual(n.curve_mode(added,restore=values,experimental=True),data)
+        with self.assertRaises(ValueError):
+            n.curve_mode(added,restore={},experimental=True)
+        with self.assertRaises(ValueError):
+            n.curve_mode(data,points=points)
+        self.assertEqual(n.verify_curve_mode(data,n.inspect(data)),"add_remove_verified")
+        self.assertEqual(n.verify_curve_mode(added,n.inspect(added)),"remove_verified")
+    def test_xmp_curve_import_optin(self):
+        from xml.etree import ElementTree as ET
+        data=n.serialize([(t,v) for t,v in n.parse(fixture()) if t!=0x123456])
+        desc=ET.Element(f"{{{n.RDF}}}Description")
+        seq=ET.SubElement(ET.SubElement(desc,f"{{{n.CRS}}}ToneCurvePV2012"),f"{{{n.RDF}}}Seq")
+        for p in ("0, 0","128, 120","255, 255"):
+            ET.SubElement(seq,f"{{{n.RDF}}}li").text=p
+        xml=ET.tostring(desc)
+        with self.assertRaises(ValueError):
+            n.apply_xmp(data,xml,strict=True)
+        out,report=n.apply_xmp(data,xml,strict=True,experimental_curve=True)
+        self.assertTrue(report["applied_curve_experimental"])
+        self.assertEqual(n.inspect(out)["curve"]["points"],[[0,0],[128,120],[255,255]])
+        seq[1].text="128, 150"
+        out2,report=n.apply_xmp(out,ET.tostring(desc),strict=True,experimental_curve=True)
+        self.assertEqual(n.inspect(out2)["curve"]["points"][1],[128,150])
+        desc.set(f"{{{n.CRS}}}Contrast2012","10")
+        with self.assertRaises(ValueError):
+            n.apply_xmp(data,ET.tostring(desc),strict=True,experimental_curve=True)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

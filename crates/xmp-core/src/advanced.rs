@@ -1,8 +1,9 @@
 //! Independent display-referred approximations. Not Adobe processing.
 use std::collections::BTreeMap;
 use recipe_core::{rgb_to_hsl,hsl_to_rgb};
-use serde::Serialize;
-#[derive(Debug,Clone,Default,Serialize)]
+use serde::{Serialize,Deserialize};
+#[derive(Debug,Clone,Default,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Advanced{pub controls:BTreeMap<String,f64>}
 pub const KEYS:&[(&str,f64,f64)]=&[
  ("Whites2012",-100.,100.),("Blacks2012",-100.,100.),("Vibrance",-100.,100.),

@@ -1,0 +1,26 @@
+{
+  "revision": "daf58e1ad206dae3906cb0c2a492dc5c1b96cd71",
+  "xmp": {
+    "run": 47032275732,
+    "artifact": 15683979620,
+    "files": 451,
+    "converted": 451,
+    "distinct_cube_hashes": 420,
+    "observed": 126,
+    "mapped": 64,
+    "unsupported": 52,
+    "metadata": 10,
+    "rejected": 0,
+    "tests": 13
+  },
+  "validate": {
+    "run": 47032275817,
+    "status": "passed"
+  },
+  "pending_at_check": [
+    47032275916,
+    47032275863,
+    47032275821
+  ],
+  "adobe_equivalence_validated": false
+}

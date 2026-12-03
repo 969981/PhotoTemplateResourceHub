@@ -2,7 +2,7 @@
 use std::{collections::{BTreeMap,BTreeSet},io::Read,path::Path};
 use roxmltree::{Document,Node};
 use recipe_core::Parameters;
-use serde::Serialize;
+use serde::{Serialize,Deserialize};
 use serde_json::{json,Value};
 pub mod advanced;
 pub mod editor;
@@ -15,7 +15,26 @@ pub struct Report{
  pub unsupported:Vec<String>,pub rejected:BTreeMap<String,String>,pub metadata:Vec<String>,
  pub parameters:Value,pub advanced:advanced::Advanced,pub adobe_equivalence_validated:bool,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedReport{
+ algorithm:String,observed:Vec<String>,mapped:Vec<String>,unsupported:Vec<String>,
+ rejected:BTreeMap<String,String>,metadata:Vec<String>,parameters:Value,
+ advanced:advanced::Advanced,adobe_equivalence_validated:bool,
+}
 impl Report{
+ /// Only restore the currently implemented algorithm. The caller must additionally
+ /// verify the regenerated serialized LUT against the stored content identity.
+ pub fn restore_v3(value:Value)->Result<Self,String>{
+  let s:SavedReport=serde_json::from_value(value).map_err(|e|e.to_string())?;
+  if s.algorithm!="xmp-display-approx-v3"||s.adobe_equivalence_validated{return Err("unsupported historical XMP algorithm".into());}
+  if s.mapped.is_empty()||s.mapped.len()>71||s.mapped.iter().any(|k|!s.observed.contains(k)||s.rejected.contains_key(k)){return Err("invalid historical mapping".into());}
+  let r=Self{algorithm:"xmp-display-approx-v3",observed:s.observed,mapped:s.mapped,unsupported:s.unsupported,rejected:s.rejected,metadata:s.metadata,parameters:s.parameters,advanced:s.advanced,adobe_equivalence_validated:false};
+  r.parameters()?;r.advanced.validate()?;
+  let keys: BTreeSet<String>=editor::fields(&r).into_iter().map(|f|f.key).chain(editor::curve_fields(&r).into_iter().map(|f|f.key)).collect();
+  if r.mapped.iter().any(|k|!keys.contains(k))||keys.len()!=r.mapped.len(){return Err("unrecognized or duplicate mapped field".into());}
+  Ok(r)
+ }
  pub fn generate_lut(&self,n:usize)->Result<lut_core::Lut,String>{
   self.advanced.validate()?;let base=self.parameters()?.generate(n)?;
   let data=base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect();

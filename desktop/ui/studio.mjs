@@ -86,13 +86,15 @@ async function showThumbnails(){
 }
 $("thumbs").onclick=()=>{thumbPage=0;showThumbnails()};$("thumbPrev").onclick=()=>{thumbPage=Math.max(0,thumbPage-1);showThumbnails()};$("thumbNext").onclick=()=>{thumbPage++;showThumbnails()};
 
-function showXmpReports(reviews,editable){
+function showXmpReports(reviews,editable,localId=null){
  $("xmpReview").hidden=false;$("xmpConsent").checked=false;
  $("xmpConsent").parentElement.hidden=!editable;$("xmpConfirm").hidden=!editable;$("xmpCancel").textContent=editable?"取消":"关闭";
  const root=$("xmpReport");root.replaceChildren();$("xmpEditor").hidden=!editable;$("xmpPreviewImage").removeAttribute("src");
  if(!reviews.length){root.textContent="此模板没有 XMP 转换报告";return}
- for(const review of reviews){
+ for(const [index,review] of reviews.entries()){
   const r=review.report,head=document.createElement("p");head.textContent=review.name+" · "+r.algorithm+" · SHA256 "+review.sha256;root.append(head);
+  if(review.parent){const p=document.createElement("p");p.textContent="父版本："+review.parent.local_id;root.append(p)}
+  if(!editable&&localId&&r.algorithm==="xmp-display-approx-v3"){const b=document.createElement("button");b.textContent="从此版本继续编辑";b.onclick=()=>exclusive(async()=>{pendingXmp=null;const next=await invoke("reopen_xmp",{id:localId,index});beginXmpDraft(next);status("历史版本哈希已验证，可继续编辑")});root.append(b)}
   const caveat=document.createElement("p");caveat.textContent="仅显示 sRGB 近似映射；绝对 RAW 色温、相机配置文件及局部调整不能从成片恢复。";root.append(caveat);
   if(r.advanced?.controls){const d=document.createElement("details"),t=document.createElement("summary"),v=document.createElement("p");t.textContent="高级映射参数值";v.textContent=Object.entries(r.advanced.controls).map(([k,x])=>k+": "+x).join("、")||"无";d.append(t,v);root.append(d);}
   for(const [label,items] of [["已近似映射",r.mapped],["未支持（不会应用）",r.unsupported],["拒绝的参数",Object.entries(r.rejected).map(([k,v])=>k+": "+v)],["元数据（不影响计算）",r.metadata]]){
@@ -104,16 +106,16 @@ function showXmpReports(reviews,editable){
 $("xmpImport").onclick=()=>exclusive(async()=>{
  pendingXmp=null;$("xmpReview").hidden=true;
  const r=await invoke("inspect_xmp");if(!r){status("已取消 XMP 检查");return}
- pendingXmp=r;xmpChanges={};xmpCurves={};++draftRevision;showXmpReports([r],true);renderXmpFields();renderXmpCurves();status("请核对转换损失报告后确认");
+ beginXmpDraft(r);status("请核对转换损失报告后确认");
 });
 $("xmpConsent").onchange=controls;
 $("xmpConfirm").onclick=()=>exclusive(async()=>{
  if(!pendingXmp||!$("xmpConsent").checked)return;
- const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,acceptedApproximation:true,changes:xmpChanges,curves:xmpCurves});
+ const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,draftToken:pendingXmp.draft_token,acceptedApproximation:true,changes:xmpChanges,curves:xmpCurves});
  pendingXmp=null;$("xmpReview").hidden=true;selected=l.id;await refreshLocal();status("XMP 近似 LUT 已保存，原始文件未修改");
 });
 $("xmpCancel").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;$("xmpReview").hidden=true;status("已关闭 XMP 报告")});
-$("xmpHistory").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;showXmpReports(await invoke("xmp_reports",{id:selected}),false)});
+$("xmpHistory").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;const id=selected;showXmpReports(await invoke("xmp_reports",{id}),false,id)});
 
 function renderXmpFields(){
  const root=$("xmpFields");root.replaceChildren();if(!pendingXmp)return;
@@ -130,7 +132,7 @@ function renderXmpFields(){
  }
 }
 $("xmpReset").onclick=()=>{if(busy)return;xmpChanges={};xmpCurves={};renderXmpFields();renderXmpCurves();invalidateDraft()};
-$("xmpPreview").onclick=()=>exclusive(async()=>{if(!pendingXmp)return;const revision=draftRevision;const result=await invoke("preview_xmp",{sha256:pendingXmp.sha256,changes:xmpChanges,curves:xmpCurves,strength:Number($("strength").value)/100,interpolation:$("interpolation").value});if(revision===draftRevision){$("xmpPreviewImage").src=result.url;status("XMP 草稿预览 · 尚未保存")}});
+$("xmpPreview").onclick=()=>exclusive(async()=>{if(!pendingXmp)return;const revision=draftRevision;const result=await invoke("preview_xmp",{sha256:pendingXmp.sha256,draftToken:pendingXmp.draft_token,changes:xmpChanges,curves:xmpCurves,strength:Number($("strength").value)/100,interpolation:$("interpolation").value});if(revision===draftRevision){$("xmpPreviewImage").src=result.url;status("XMP 草稿预览 · 尚未保存")}});
 
 function invalidateDraft(){++draftRevision;$("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls()}
 function renderXmpCurves(){
@@ -153,3 +155,5 @@ function renderXmpCurves(){
   const add=document.createElement("button");add.textContent="增加控制点";add.disabled=points.length>=32;add.onclick=()=>{let i=0;for(let j=1;j<points.length-1;j++)if(points[j+1][0]-points[j][0]>points[i+1][0]-points[i][0])i=j;const p=points[i],q=points[i+1],mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];if(mid[0]===p[0]||mid[0]===q[0])return;const next=points.slice();next.splice(i+1,0,mid);save(next)};d.append(add);d.open=true;root.append(d);
  }
 }
+
+function beginXmpDraft(r){pendingXmp=r;xmpChanges={};xmpCurves={};++draftRevision;showXmpReports([r],true);renderXmpFields();renderXmpCurves()}

@@ -45,11 +45,14 @@ impl Store{
   self.import_xmp_edited_full(p,changes,&Default::default())
  }
  pub fn import_xmp_edited_full(&mut self,p:&crate::xmp_import::Pending,changes:&BTreeMap<String,f64>,curves:&xmp_core::editor::CurveChanges)->Result<LocalInfo>{
-  if changes.is_empty()&&curves.is_empty(){return self.import_xmp(p);}
+  if changes.is_empty()&&curves.is_empty(){
+   if let Some(parent)=&p.parent{return Ok(self.get(&parent.local_id)?.info.clone());}
+   return self.import_xmp(p);
+  }
   let edited=p.edited_full(changes,curves)?;let data=edited.cube()?;
   let name=format!("{} · XMP自定义",p.name);let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();
-  let edit_sha256=format!("{:x}",Sha256::digest(if curves.is_empty(){serde_json::to_vec(changes)}else{serde_json::to_vec(&(changes,curves))}.map_err(err)?));
-  let report=serde_json::to_string(&serde_json::json!({"name":p.name,"sha256":p.sha256,"report":edited.report,"fields":xmp_core::editor::fields(&edited.report),"original_report":p.report,"edits":changes,"curve_edits":curves,"curves":xmp_core::editor::curve_fields(&edited.report),"edit_sha256":edit_sha256})).map_err(err)?;
+  let edit_sha256=format!("{:x}",Sha256::digest(if let Some(parent)=&p.parent{serde_json::to_vec(&(parent,changes,curves))}else if curves.is_empty(){serde_json::to_vec(changes)}else{serde_json::to_vec(&(changes,curves))}.map_err(err)?));
+  let report=serde_json::to_string(&serde_json::json!({"name":p.name,"sha256":p.sha256,"report":edited.report,"fields":xmp_core::editor::fields(&edited.report),"original_report":p.report,"edits":changes,"curve_edits":curves,"parent":p.parent,"curves":xmp_core::editor::curve_fields(&edited.report),"edit_sha256":edit_sha256})).map_err(err)?;
   let tx=self.db.transaction().map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO xmp_edit_origin VALUES(?1,?2,?3,?4,?5)",params![id,p.sha256,p.report.algorithm,edit_sha256,report]).map_err(err)?;
@@ -60,6 +63,14 @@ impl Store{
   let rows=st.query_map(params![id],|r|r.get::<_,String>(0)).map_err(err)?;
   let mut out=Vec::new();for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}
   Ok(out)
+ }
+ pub fn reopen_xmp(&mut self,id:&str,index:usize)->Result<crate::xmp_import::Pending>{
+  if index>=32{return Err("invalid provenance index".into());}
+  // get() validates the stored payload hash; invalidate the decoded cache first.
+  self.active=None;self.get(id)?;
+  let rows=self.xmp_reports(id)?;
+  let row=rows.into_iter().nth(index).ok_or("没有对应的 XMP 历史记录")?;
+  crate::xmp_import::Pending::from_history(id,row)
  }
  pub fn get(&mut self,id:&str)->Result<Arc<Local>>{
   if let Some(l)=&self.active{if l.info.id==id{return Ok(l.clone());}}
@@ -97,6 +108,27 @@ mod tests{
   assert_eq!(a.id,format!("local:{:x}",Sha256::digest(draft)));assert_eq!(store.import_xmp_edited_full(&p,&changes,&curves).unwrap().id,a.id);
   let report=store.xmp_reports(&a.id).unwrap();assert_eq!(report[0]["curve_edits"]["ToneCurvePV2012"][1][1],180.);
   assert_eq!(store.list().unwrap().len(),2);
+ }
+ #[test]fn history_reopen_and_chain(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();
+  let p=crate::xmp_import::Pending::from_bytes("history.xmp".into(),br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Exposure2012="0.4" c:Vibrance="20"/></rdf:RDF>"#).unwrap();
+  let root=store.import_xmp(&p).unwrap();
+  let base=store.reopen_xmp(&root.id,0).unwrap();assert_ne!(base.token(),p.token());assert_eq!(base.cube().unwrap(),p.cube().unwrap());
+  assert_eq!(store.import_xmp_edited_full(&base,&Default::default(),&Default::default()).unwrap().id,root.id);
+  let changes=BTreeMap::from([("Exposure2012".into(),0.8)]);
+  let child=store.import_xmp_edited(&base,&changes).unwrap();
+  let child_base=store.reopen_xmp(&child.id,0).unwrap();assert_eq!(child_base.report.parameters["exposure"],0.8);assert_ne!(base.token(),child_base.token());
+  let grand=store.import_xmp_edited(&child_base,&BTreeMap::from([("Vibrance".into(),40.)])).unwrap();
+  let grand_report=store.xmp_reports(&grand.id).unwrap();
+  assert_eq!(grand_report[0]["parent"]["local_id"],child.id);
+  assert_eq!(grand_report[0]["report"]["parameters"]["exposure"],0.8);
+  assert_eq!(grand_report[0]["report"]["advanced"]["controls"]["Vibrance"],40.);
+  assert_eq!(store.list().unwrap().len(),3);
+  assert!(store.reopen_xmp(&root.id,31).is_err());
+  let mut wrong=store.xmp_reports(&root.id).unwrap().remove(0);wrong["report"]["algorithm"]=serde_json::json!("xmp-display-approx-v2");
+  assert!(crate::xmp_import::Pending::from_history(&root.id,wrong).is_err());
+  let mut wrong=store.xmp_reports(&root.id).unwrap().remove(0);wrong["report"]["parameters"]["exposure"]=serde_json::json!(1.2);
+  assert!(crate::xmp_import::Pending::from_history(&root.id,wrong).is_err());
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

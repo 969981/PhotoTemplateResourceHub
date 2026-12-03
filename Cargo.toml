@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/template-core", "crates/taxonomy-core", "crates/lut-core", "crates/recipe-core", "crates/photo-cli", "crates/image-core", "crates/color-core", "crates/raw-core", "crates/xmp-core"]
+members = ["crates/template-core", "crates/taxonomy-core", "crates/lut-core", "crates/recipe-core", "crates/photo-cli", "crates/image-core", "crates/color-core", "crates/raw-core", "crates/xmp-core", "crates/nikon-core"]
 resolver = "2"
 [workspace.package]
 version = "0.1.0"

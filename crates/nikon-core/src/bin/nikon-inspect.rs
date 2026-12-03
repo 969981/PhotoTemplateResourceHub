@@ -1,0 +1,11 @@
+use nikon_core::Container;
+use std::{env,fs};
+fn run()->Result<(),String>{
+    let args:Vec<_>=env::args().collect();
+    match args.as_slice(){
+        [_,cmd,input] if cmd=="inspect"=>{let data=fs::read(input).map_err(|e|e.to_string())?;let c=Container::parse(&data)?;let mut v=c.inspect()?;v["roundtrip"]=serde_json::json!(c.serialize()?==data);println!("{}",serde_json::to_string(&v).map_err(|e|e.to_string())?);Ok(())}
+        [_,cmd,input,output] if cmd=="roundtrip"=>{let data=fs::read(input).map_err(|e|e.to_string())?;let c=Container::parse(&data)?;use std::io::Write;let mut f=fs::OpenOptions::new().write(true).create_new(true).open(output).map_err(|e|e.to_string())?;f.write_all(&c.serialize()?).map_err(|e|e.to_string())}
+        _=>Err("usage: nikon-inspect inspect INPUT | roundtrip INPUT OUTPUT (new file only)".into())
+    }
+}
+fn main(){if let Err(e)=run(){eprintln!("{e}");std::process::exit(1);}}

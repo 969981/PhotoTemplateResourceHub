@@ -84,3 +84,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 经典 18 个样本单独统计 base code、格式、字段状态；已知代码沿用公开 community enum，未知代码不根据配方名称猜测。参考 https://github.com/tvgenious89/nikon-pc 与 Nikon Picture Control Utility 2 帮助。
 - classic-xmp INPUT OUTPUT --approximate：独立部分转换，只映射有效 -3..3 经典对比度/饱和度（线性比例假设）、已知 Monochrome 灰度标志、原始 LUT 16 点采样。无任何映射时拒绝输出；不假造 CameraProfile，不承诺视觉一致，不纳入原有 264 个 Flexible Color 验收。全量部分转换生成 classic-manifest.json 与 xmp-classic-partial/，CI 仍只上传聚合审计。
 - schemas/nikon-recipe-v1.schema.json 定义结构化记录，CI 使用 Draft 2020-12 校验全部目录；二进制 digest 与长度由 restore_json 核验，不由 Schema 代替。schemas/nikon-fields-zh.json 提供中文参数字典，供后续 Rust/Tauri 使用。
+
+## V2.2 Rust 原生容器与跨语言读回
+
+- 新增 workspace crate nikon-core（serde/serde_json），独立实现 big-endian TLV、严格终止符检查、原序列化、未知/重复 raw Tag 保留、语义 Tag 重复拒绝。
+- nikon-inspect inspect INPUT 输出 JSON；roundtrip INPUT OUTPUT 只创建新文件，禁止覆盖。Flexible Color 基础参数、状态、HSL、分级、备注、曲线控制点/Levels/257 项 LUT 独立解码。经典模式仅识别容器、版本和名称，不宣称移植经典语义；曲线生成、编辑、XMP 尚留在 Python。
+- scripts/check_nikon_rust_parity.py 对两份固定语料逐文件比对原始字节和已移植语义字段（不含 Python 拟合诊断、SHA-256、经典字段）。新增独立 CI job，避免将旧 Python 验收冒充 Rust 验收。

@@ -6,6 +6,9 @@ on:
     paths:
       - 'scripts/nikon_picture_control.py'
       - 'scripts/test_nikon_picture_control.py'
+      - 'scripts/check_nikon_rust_parity.py'
+      - 'crates/nikon-core/**'
+      - 'Cargo.toml'
       - '.github/workflows/nikon-picture-control.yml'
   workflow_dispatch:
 permissions:
@@ -61,3 +64,26 @@ jobs:
         with:
           name: nikon-external-audit-summary
           path: out/external/external-audit.json
+  rust-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo test -p nikon-core
+      - run: cargo build -p nikon-core --bin nikon-inspect
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: nikon-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: noobsaibot666/nikon_cps_generator-converter
+          ref: 5200e9d693891491afdac84c367bbd046fb2f3bd
+          path: nikon-external
+          persist-credentials: false
+      - run: python scripts/check_nikon_rust_parity.py target/debug/nikon-inspect nikon-source --expected 282
+      - run: python scripts/check_nikon_rust_parity.py target/debug/nikon-inspect nikon-external/docs/samples --expected 17

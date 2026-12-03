@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={};
+let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={},xmpCurves={},draftRevision=0;
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
@@ -21,7 +21,7 @@ async function render(id){
  if(!session||busy)return;
  try{const result=await invoke("render_preview",{edit:edit()});if(id===request){$("after").src=result.url;histogram(result);status("预览已更新 · 原图未修改")}}catch(e){if(id===request)status(String(e))}
 }
-function clearThumbs(){++thumbGeneration;thumbPage=0;$("thumbGrid").replaceChildren();$("thumbPrev").disabled=true;$("thumbNext").disabled=true}
+function clearThumbs(){if(pendingXmp)invalidateDraft();++thumbGeneration;thumbPage=0;$("thumbGrid").replaceChildren();$("thumbPrev").disabled=true;$("thumbNext").disabled=true}
 function schedule(){clearTimeout(timer);const id=++request;$("value").value=$("strength").value+"%";timer=setTimeout(()=>render(id),120)}
 async function exclusive(fn){if(busy)return;busy=true;++request;clearTimeout(timer);controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls();if(session)schedule()}}
 $("open").onclick=()=>exclusive(async()=>{status("请选择照片…");const result=await invoke("open_photo",{assumeSrgb:$("assume").checked});if(!result){status("已取消导入");return}session=true;clearThumbs();$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("照片已导入")});
@@ -104,12 +104,12 @@ function showXmpReports(reviews,editable){
 $("xmpImport").onclick=()=>exclusive(async()=>{
  pendingXmp=null;$("xmpReview").hidden=true;
  const r=await invoke("inspect_xmp");if(!r){status("已取消 XMP 检查");return}
- pendingXmp=r;xmpChanges={};showXmpReports([r],true);renderXmpFields();status("请核对转换损失报告后确认");
+ pendingXmp=r;xmpChanges={};xmpCurves={};++draftRevision;showXmpReports([r],true);renderXmpFields();renderXmpCurves();status("请核对转换损失报告后确认");
 });
 $("xmpConsent").onchange=controls;
 $("xmpConfirm").onclick=()=>exclusive(async()=>{
  if(!pendingXmp||!$("xmpConsent").checked)return;
- const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,acceptedApproximation:true,changes:xmpChanges});
+ const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,acceptedApproximation:true,changes:xmpChanges,curves:xmpCurves});
  pendingXmp=null;$("xmpReview").hidden=true;selected=l.id;await refreshLocal();status("XMP 近似 LUT 已保存，原始文件未修改");
 });
 $("xmpCancel").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;$("xmpReview").hidden=true;status("已关闭 XMP 报告")});
@@ -123,11 +123,33 @@ function renderXmpFields(){
   const row=document.createElement("label"),name=document.createElement("span"),input=document.createElement("input");
   name.textContent=field.name_zh+" ("+field.key+")";input.type="number";input.min=field.min;input.max=field.max;input.step="any";
   input.value=xmpChanges[field.key]??Number(field.value.toFixed(8));
-  input.onchange=()=>{const value=input.valueAsNumber;if(!Number.isFinite(value)||value<field.min||value>field.max){input.value=xmpChanges[field.key]??Number(field.value.toFixed(8));status("参数超出支持范围");return;}
+  input.onchange=()=>{if(busy){input.value=xmpChanges[field.key]??field.value;return}const value=input.valueAsNumber;if(!Number.isFinite(value)||value<field.min||value>field.max){input.value=xmpChanges[field.key]??Number(field.value.toFixed(8));status("参数超出支持范围");return;}
    if(Math.abs(value-field.value)<1e-8)delete xmpChanges[field.key];else xmpChanges[field.key]=value;
-   $("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls();};
+   invalidateDraft();};
   row.append(name,input);groups.get(field.group).append(row);
  }
 }
-$("xmpReset").onclick=()=>{xmpChanges={};renderXmpFields();$("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls()};
-$("xmpPreview").onclick=()=>exclusive(async()=>{if(!pendingXmp)return;const result=await invoke("preview_xmp",{sha256:pendingXmp.sha256,changes:xmpChanges,strength:Number($("strength").value)/100,interpolation:$("interpolation").value});$("xmpPreviewImage").src=result.url;status("XMP 草稿预览 · 尚未保存")});
+$("xmpReset").onclick=()=>{if(busy)return;xmpChanges={};xmpCurves={};renderXmpFields();renderXmpCurves();invalidateDraft()};
+$("xmpPreview").onclick=()=>exclusive(async()=>{if(!pendingXmp)return;const revision=draftRevision;const result=await invoke("preview_xmp",{sha256:pendingXmp.sha256,changes:xmpChanges,curves:xmpCurves,strength:Number($("strength").value)/100,interpolation:$("interpolation").value});if(revision===draftRevision){$("xmpPreviewImage").src=result.url;status("XMP 草稿预览 · 尚未保存")}});
+
+function invalidateDraft(){++draftRevision;$("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls()}
+function renderXmpCurves(){
+ const root=$("xmpCurves");root.replaceChildren();if(!pendingXmp)return;
+ const ns="http://www.w3.org/2000/svg";
+ for(const field of pendingXmp.curves||[]){
+  const points=(xmpCurves[field.key]||field.points).map(p=>[...p]);
+  const d=document.createElement("details"),title=document.createElement("summary");title.textContent=field.name_zh+" · "+points.length+" 点";d.append(title);
+  const graph=document.createElementNS(ns,"svg");graph.setAttribute("viewBox","0 0 255 255");graph.setAttribute("aria-label",field.name_zh);
+  const line=document.createElementNS(ns,"polyline");line.setAttribute("points",points.map(([x,y])=>x+","+(255-y)).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke","currentColor");line.setAttribute("stroke-width","2");graph.append(line);
+  for(const [x,y] of points){const c=document.createElementNS(ns,"circle");c.setAttribute("cx",x);c.setAttribute("cy",255-y);c.setAttribute("r","3");c.setAttribute("fill","currentColor");graph.append(c)}
+  d.append(graph);
+  const save=next=>{if(busy)return;if(next.some(([x,y],i)=>!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>255||y<0||y>255||(i>0&&x<=next[i-1][0]))||next[0][0]!==0||next.at(-1)[0]!==255){status("曲线横坐标必须严格递增，端点为0和255");return}
+   if(JSON.stringify(next)===JSON.stringify(field.points))delete xmpCurves[field.key];else xmpCurves[field.key]=next;
+   invalidateDraft();renderXmpCurves();};
+  points.forEach((point,i)=>{const row=document.createElement("div");row.className="curveRow";
+   for(let k=0;k<2;k++){const input=document.createElement("input");input.type="number";input.min=0;input.max=255;input.step="any";input.value=Number(point[k].toFixed(6));input.setAttribute("aria-label",(k===0?"输入":"输出")+" "+(i+1));input.disabled=k===0&&(i===0||i===points.length-1);input.onchange=()=>{const next=points.map(p=>[...p]);next[i][k]=input.valueAsNumber;save(next);if(!Number.isFinite(input.valueAsNumber))input.value=point[k]};row.append(input)}
+   const rm=document.createElement("button");rm.textContent="−";rm.disabled=i===0||i===points.length-1;rm.onclick=()=>save(points.filter((_,j)=>j!==i));row.append(rm);d.append(row);
+  });
+  const add=document.createElement("button");add.textContent="增加控制点";add.disabled=points.length>=32;add.onclick=()=>{let i=0;for(let j=1;j<points.length-1;j++)if(points[j+1][0]-points[j][0]>points[i+1][0]-points[i][0])i=j;const p=points[i],q=points[i+1],mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];if(mid[0]===p[0]||mid[0]===q[0])return;const next=points.slice();next.splice(i+1,0,mid);save(next)};d.append(add);d.open=true;root.append(d);
+ }
+}

@@ -42,11 +42,14 @@ impl Store{
   self.active=None;Ok(self.get(&id)?.info.clone())
  }
  pub fn import_xmp_edited(&mut self,p:&crate::xmp_import::Pending,changes:&BTreeMap<String,f64>)->Result<LocalInfo>{
-  if changes.is_empty(){return self.import_xmp(p);}
-  let edited=p.edited(changes)?;let data=edited.cube()?;
+  self.import_xmp_edited_full(p,changes,&Default::default())
+ }
+ pub fn import_xmp_edited_full(&mut self,p:&crate::xmp_import::Pending,changes:&BTreeMap<String,f64>,curves:&xmp_core::editor::CurveChanges)->Result<LocalInfo>{
+  if changes.is_empty()&&curves.is_empty(){return self.import_xmp(p);}
+  let edited=p.edited_full(changes,curves)?;let data=edited.cube()?;
   let name=format!("{} · XMP自定义",p.name);let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();
-  let edit_sha256=format!("{:x}",Sha256::digest(serde_json::to_vec(changes).map_err(err)?));
-  let report=serde_json::to_string(&serde_json::json!({"name":p.name,"sha256":p.sha256,"report":edited.report,"fields":xmp_core::editor::fields(&edited.report),"original_report":p.report,"edits":changes,"edit_sha256":edit_sha256})).map_err(err)?;
+  let edit_sha256=format!("{:x}",Sha256::digest(if curves.is_empty(){serde_json::to_vec(changes)}else{serde_json::to_vec(&(changes,curves))}.map_err(err)?));
+  let report=serde_json::to_string(&serde_json::json!({"name":p.name,"sha256":p.sha256,"report":edited.report,"fields":xmp_core::editor::fields(&edited.report),"original_report":p.report,"edits":changes,"curve_edits":curves,"curves":xmp_core::editor::curve_fields(&edited.report),"edit_sha256":edit_sha256})).map_err(err)?;
   let tx=self.db.transaction().map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO xmp_edit_origin VALUES(?1,?2,?3,?4,?5)",params![id,p.sha256,p.report.algorithm,edit_sha256,report]).map_err(err)?;
@@ -82,6 +85,18 @@ mod tests{
   let unsupported=br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Temperature="6000"/></rdf:RDF>"#;
   assert!(crate::xmp_import::Pending::from_bytes("no.xmp".into(),unsupported).unwrap().cube().is_err());
   std::fs::remove_dir_all(dir).unwrap();
+ }
+ #[test]fn curve_variant_persistence(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();
+  let p=crate::xmp_import::Pending::from_bytes("curve.xmp".into(),br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:HueAdjustmentGreen="0"><c:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></c:ToneCurvePV2012></rdf:Description></rdf:RDF>"#).unwrap();
+  let original=store.import_xmp(&p).unwrap();
+  let curves=xmp_core::editor::CurveChanges::from([("ToneCurvePV2012".into(),vec![[0.,0.],[128.,180.],[255.,255.]])]);
+  let changes=BTreeMap::from([("HueAdjustmentGreen".into(),40.)]);
+  let draft=p.edited_full(&changes,&curves).unwrap().cube().unwrap();
+  let a=store.import_xmp_edited_full(&p,&changes,&curves).unwrap();assert_ne!(original.id,a.id);
+  assert_eq!(a.id,format!("local:{:x}",Sha256::digest(draft)));assert_eq!(store.import_xmp_edited_full(&p,&changes,&curves).unwrap().id,a.id);
+  let report=store.xmp_reports(&a.id).unwrap();assert_eq!(report[0]["curve_edits"]["ToneCurvePV2012"][1][1],180.);
+  assert_eq!(store.list().unwrap().len(),2);
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

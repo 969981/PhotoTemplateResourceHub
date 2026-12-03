@@ -59,3 +59,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - from-json INPUT.json OUTPUT.NP3 [--source-path "目录/文件.NP3"]：按有序原始 Tag 还原，严格验证长度、SHA-256、已知语义与原始记录一致性。单条 inspect JSON 与 recipes.json 列表均支持；仅做无损恢复，语义修改需显式 edit/from-xmp，禁止静默忽略。
 - edit-curve --experimental --resize：仅已有曲线、2..20 点，原模板未使用点槽须全为 00 或 FF；仅变更计数、20 点槽、LUT，保持未知 49..63 字节。未证实填充方式的模板拒绝 resize，不自动新增或删除曲线 Tag。
 - 154 条 LUT 按 gamma、输入输出范围、端点、非单调控制点等重叠特征分类，比较常量/线性/三次端点外推和三种量化。保留 V1.6 默认算法，不根据同一样本的最小误差自动选择算法。CI 只公开聚合审计。
+
+## V1.8 Gamma/Levels 作用域与重复样本审计
+
+- 固定自然样条、257 项、15-bit 量化，比较 Gamma 指数（正/倒数/忽略）、7 种执行顺序、输入输出范围各两种处理，共 84 种候选。保持 V1.7 默认写入算法不变。
+- 对完整 578 字节曲线块 SHA-256 去重，分别统计原始样本、唯一曲线块、未精确重建样本、唯一未精确样本；输出排名和完全一致曲线/采样数。每曲线最佳候选仅为研究诊断，不作为生产算法。
+- 另核对 noobsaibot666/nikon_cps_generator-converter 的 src/np3_tonecurve.py：其外部样本存在不同的点表解释，不直接应用于当前 154 条 X 坐标递增样本；需独立外部语料验证，不静默改变现有布局。

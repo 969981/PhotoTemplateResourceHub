@@ -171,6 +171,17 @@ class TestNikon(unittest.TestCase):
         self.assertEqual(row["exact_samples"],257)
         self.assertEqual(len(row["candidate_mae"]),9)
         self.assertEqual(n.summarize_residuals([row])["exact_curves"],1)
+    def test_gamma_candidates(self):
+        points=[[0,0],[128,100],[255,255]]
+        levels={"input_black":0,"input_white":255,"output_min":0,"output_max":255,"gamma_candidate":1.0}
+        lut=n.generate_lut(points,levels)
+        scores=n.gamma_candidates(points,levels,lut)
+        self.assertEqual(len(scores),84)
+        self.assertEqual(scores["inverse|input_gamma_spline_output|normalize|scale"]["sum_error"],0)
+        row={"curve_sha256":"a","exact_samples":257,"gamma_candidates":scores}
+        summary=n.summarize_gamma([row,row])
+        self.assertEqual(summary["duplicate_payloads"],1)
+        self.assertEqual(summary["unique_rank"][0]["exact_curves"],1)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

@@ -484,6 +484,77 @@ def verify_resize(data, info):
             raise ValueError("resize readback")
     return "verified"
 
+
+def gamma_candidates(points, levels, actual):
+    """Compare physically plausible transforms on identical original samples."""
+    x=[p[0] for p in points]; y=[p[1] for p in points]
+    h=[b-a for a,b in zip(x,x[1:])]
+    m=[0.0]*len(x); c=[]; d=[]
+    for i in range(1,len(x)-1):
+        diag=2*(h[i-1]+h[i]); rhs=6*((y[i+1]-y[i])/h[i]-(y[i]-y[i-1])/h[i-1])
+        if c:
+            diag-=h[i-1]*c[-1];rhs-=h[i-1]*d[-1]
+        c.append(h[i]/diag);d.append(rhs/diag)
+    for i in range(len(x)-2,0,-1):
+        m[i]=d[i-1]-c[i-1]*m[i+1]
+    clamp=lambda v:max(0,min(1,v))
+    def spline(t):
+        v=t*255
+        if v<=x[0]:return y[0]/255
+        if v>=x[-1]:return y[-1]/255
+        i=next(i for i in range(len(h)) if x[i+1]>=v)
+        a=(x[i+1]-v)/h[i];b=1-a
+        return clamp((a*y[i]+b*y[i+1]+((a**3-a)*m[i]+(b**3-b)*m[i+1])*h[i]**2/6)/255)
+    lo=levels["input_black"]/255; hi=levels["input_white"]/255
+    omin=levels["output_min"]/255; omax=levels["output_max"]/255
+    g=levels["gamma_candidate"]
+    def normalize(t):return clamp((t-lo)/(hi-lo))
+    def output(t):return omin+(omax-omin)*t
+    result={}
+    for exponent_name,e in [("inverse",1/g),("direct",g),("unity",1.0)]:
+        for order in ("input_gamma_spline_output","gamma_input_spline_output","gamma_mapped_input_spline_output","input_spline_gamma_output","input_spline_output_gamma","spline_input_gamma_output","spline_gamma_input_output"):
+            for input_mode in ("normalize","clip"):
+                for output_mode in ("scale","clip"):
+                    def ni(t):return normalize(t) if input_mode=="normalize" else max(lo,min(hi,t))
+                    def ou(t):return output(t) if output_mode=="scale" else max(omin,min(omax,t))
+                    pred=[]
+                    for i in range(257):
+                        t=i/256
+                        if order=="input_gamma_spline_output": v=ou(spline(ni(t)**e))
+                        elif order=="gamma_input_spline_output": v=ou(spline(ni(t**e)))
+                        elif order=="gamma_mapped_input_spline_output": v=ou(spline(clamp((t**e-lo**e)/(hi**e-lo**e))))
+                        elif order=="input_spline_gamma_output":v=ou(spline(ni(t))**e)
+                        elif order=="input_spline_output_gamma":v=ou(spline(ni(t)))**e
+                        elif order=="spline_input_gamma_output":v=ou(ni(spline(t))**e)
+                        else:v=ou(ni(spline(t)**e))
+                        pred.append(round(clamp(v)*32767))
+                    diff=[abs(a-b) for a,b in zip(actual,pred)]
+                    key="|".join((exponent_name,order,input_mode,output_mode))
+                    result[key]={"sum_error":sum(diff),"exact_samples":sum(d==0 for d in diff),"max_error":max(diff)}
+    return result
+
+def summarize_gamma(rows):
+    # Deduplicate identical curve payloads; retain both corpus and unique views.
+    unique={}
+    for r in rows:
+        unique.setdefault(r["curve_sha256"],r)
+    def rank(group):
+        scores=collections.defaultdict(lambda:[0,0,0,0])
+        for row in group:
+            for key,s in row["gamma_candidates"].items():
+                v=scores[key];v[0]+=s["sum_error"];v[1]+=s["exact_samples"];v[2]+=s["sum_error"]==0;v[3]+=1
+        return [{"algorithm":k,"mean_mae":round(v[0]/(257*v[3]),6),"exact_samples":v[1],"exact_curves":v[2],"curves":v[3]} for k,v in sorted(scores.items(),key=lambda kv:(kv[1][0],-kv[1][2],kv[0]))[:10]]
+    unresolved=[r for r in rows if r["exact_samples"]!=257]
+    unique_unresolved=[r for r in unique.values() if r["exact_samples"]!=257]
+    return {"curve_count":len(rows),"unique_curve_payloads":len(unique),"duplicate_payloads":len(rows)-len(unique),
+            "unresolved":len(unresolved),"unique_unresolved":len(unique_unresolved),
+            "candidate_count":len(rows[0]["gamma_candidates"]) if rows else 0,
+            "all_rank":rank(rows),"unique_rank":rank(list(unique.values())),"unresolved_rank":rank(unresolved),
+            "unique_unresolved_rank":rank(unique_unresolved),
+            "oracle_exact_curves":sum(any(s["sum_error"]==0 for s in r["gamma_candidates"].values()) for r in rows),
+            "oracle_only_diagnostic":True}
+
+
 def classify_residual(cv, rel):
     lut=cv["lut_u16_be"]; pts=cv["points"]; levels=cv["levels"]
     base=generate_lut(pts,levels)
@@ -500,7 +571,7 @@ def classify_residual(cv, rel):
     if pts[0][0]!=0 or pts[-1][0]!=255: flags.append("interior_endpoints")
     if any(a[1]>b[1] for a,b in zip(pts,pts[1:])): flags.append("nonmonotonic_points")
     if not flags: flags=["default_levels_full_endpoints"]
-    return {"path":rel,"mae":sum(diffs)/257,"max_error":max(diffs),"exact_samples":sum(d==0 for d in diffs),"flags":flags,"candidate_mae":scores}
+    return {"path":rel,"mae":sum(diffs)/257,"max_error":max(diffs),"exact_samples":sum(d==0 for d in diffs),"flags":flags,"candidate_mae":scores,"curve_sha256":hashlib.sha256(bytes.fromhex(cv["raw_hex"])).hexdigest(),"gamma_candidates":gamma_candidates(pts,levels,lut)}
 
 def summarize_residuals(rows):
     groups=collections.defaultdict(list); candidates=collections.defaultdict(list)
@@ -846,7 +917,7 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"gamma_study":summarize_gamma(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
              "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),

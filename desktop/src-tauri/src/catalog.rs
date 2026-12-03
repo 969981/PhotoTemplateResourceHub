@@ -49,18 +49,38 @@ pub fn search(db:&Connection,q:&str,source:&str,category:&str,offset:u32)->Resul
  let rows=st.query_map(params![q,source,category,offset],|r|Ok(Candidate{id:r.get(0)?,source:r.get(1)?,name:r.get(2)?,name_zh:r.get(3)?,format:r.get(4)?,path:r.get(5)?,revision:r.get(6)?,declared_license:r.get(7)?})).map_err(err)?;
  Ok(Page{total,items:rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?})
 }
-#[derive(Serialize,Clone)]
+#[derive(Serialize,Clone,Debug)]
 pub struct LocalInfo{pub id:String,pub name_zh:String,pub size:usize}
 pub struct Local{pub info:LocalInfo,pub lut:lut_core::Lut}
 pub fn import_cube(path:&Path)->Result<Local>{
+ let data=read_local(path)?;parse_local(&data,path.file_name().ok_or("invalid filename")?.to_string_lossy().as_ref(),"cube")
+}
+pub fn read_local(path:&Path)->Result<Vec<u8>>{
  let mut data=Vec::new();std::fs::File::open(path).map_err(err)?.take(32*1024*1024+1).read_to_end(&mut data).map_err(err)?;
  if data.len()>32*1024*1024{return Err("CUBE超过32MiB".into());}
- let text=std::str::from_utf8(&data).map_err(err)?;
+ Ok(data)
+}
+pub fn parse_local(data:&[u8],name:&str,format:&str)->Result<Local>{
+ if data.len()>32*1024*1024{return Err("LUT exceeds 32MiB".into());}
+ if format=="hald"{
+  use image::{ImageReader,ImageFormat};
+  use std::io::Cursor;
+  let reader=ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(err)?;
+  if !matches!(reader.format(),Some(ImageFormat::Png|ImageFormat::Tiff)){return Err("Hald must be PNG or TIFF".into());}
+  let (w,h)=reader.into_dimensions().map_err(err)?;
+  if !(2u32..=8).any(|l|w==h&&w==l.pow(3)){return Err("Hald geometry must be level 2..8".into());}
+  let reader=ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(err)?;
+  let h=image_core::hald(reader.decode().map_err(err)?)?;
+  let id=format!("local:{:x}",Sha256::digest(data));
+  return Ok(Local{info:LocalInfo{id,name_zh:format!("本地 · {name}"),size:h.lut.size()},lut:h.lut});
+ }
+ if format!="cube"{return Err("unsupported LUT format".into());}
+ let text=std::str::from_utf8(data).map_err(err)?;
  // Pre-check dimensions before allocating the decoded table.
  let size=text.lines().find_map(|l|{let mut t=l.trim_start_matches('\u{feff}').split_whitespace();if t.next()==Some("LUT_3D_SIZE"){t.next()?.parse::<usize>().ok()}else{None}}).ok_or("缺少3D尺寸")?;
  if !(2..=65).contains(&size){return Err("仅支持2至65阶3D CUBE".into());}
  let lut=lut_core::Lut::parse_cube(text)?;
- let id=format!("local:{:x}",Sha256::digest(&data));let name_zh=format!("本地 · {}",path.file_name().ok_or("invalid filename")?.to_string_lossy());
+ let id=format!("local:{:x}",Sha256::digest(&data));let name_zh=format!("本地 · {name}");
  Ok(Local{info:LocalInfo{id,name_zh,size:lut.size()},lut})
 }
 #[cfg(test)]

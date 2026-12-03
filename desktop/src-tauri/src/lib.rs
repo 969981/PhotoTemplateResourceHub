@@ -6,6 +6,7 @@ use serde::{Serialize,Deserialize};
 use sha2::{Sha256,Digest};
 use image_core::{Options,Interpolation};
 pub mod catalog;
+pub mod local_store;
 pub type Result<T> = std::result::Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]

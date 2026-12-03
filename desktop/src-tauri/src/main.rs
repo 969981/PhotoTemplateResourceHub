@@ -1,15 +1,13 @@
 #![cfg_attr(not(debug_assertions),windows_subsystem = "windows")]
 use std::sync::{Arc,Mutex};
 use photo_studio::{self as core,AppState,Edit,Opened,RecipeItem,RawOptions,PreviewResult};
-use tauri::State;
+use tauri::{State,Manager};
 struct CatalogState(Mutex<rusqlite::Connection>);
-#[derive(Default)]
-struct LocalState(Mutex<Option<Arc<core::catalog::Local>>>);
+struct LocalState(Mutex<core::local_store::Store>);
 impl LocalState{
  fn selected(&self,edit:&Edit)->core::Result<Option<Arc<core::catalog::Local>>>{
   if !edit.recipe_id.starts_with("local:"){return Ok(None);}
-  let l=self.0.lock().map_err(|e|e.to_string())?.clone().ok_or("请先导入本地 LUT")?;
-  if l.info.id!=edit.recipe_id{return Err("本地 LUT 已变化".into());}Ok(Some(l))
+  Ok(Some(self.0.lock().map_err(|e|e.to_string())?.get(&edit.recipe_id)?))
  }
 }
 #[tauri::command]
@@ -19,12 +17,19 @@ fn search_catalog(state:State<'_,CatalogState>,query:String,source:String,catego
  let db=state.0.lock().map_err(|e|e.to_string())?;core::catalog::search(&db,&query,&source,&category,offset)
 }
 #[tauri::command]
-async fn import_cube(state:State<'_,LocalState>)->core::Result<Option<core::catalog::LocalInfo>>{
- let work=tauri::async_runtime::spawn_blocking(move||{
-  let p=match rfd::FileDialog::new().add_filter("3D CUBE",&["cube"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
-  core::catalog::import_cube(&p).map(Some)
- }).await.map_err(|e|e.to_string())??;
- if let Some(l)=work{let info=l.info.clone();*state.0.lock().map_err(|e|e.to_string())?=Some(Arc::new(l));Ok(Some(info))}else{Ok(None)}
+fn list_local(state:State<'_,LocalState>)->core::Result<Vec<core::catalog::LocalInfo>>{
+ state.0.lock().map_err(|e|e.to_string())?.list()
+}
+#[tauri::command]
+async fn import_cube(state:State<'_,LocalState>,format:String,confirmed_srgb:bool)->core::Result<Option<core::catalog::LocalInfo>>{
+ if !confirmed_srgb{return Err("必须确认 LUT 输入输出为显示 sRGB".into());}
+ if format!="cube"&&format!="hald"{return Err("unknown LUT format".into());}
+ let kind=format.clone();
+ let path=tauri::async_runtime::spawn_blocking(move||{
+  if kind=="cube"{rfd::FileDialog::new().add_filter("3D CUBE",&["cube"]).pick_file()}
+  else{rfd::FileDialog::new().add_filter("HaldCLUT",&["png","tif","tiff"]).pick_file()}
+ }).await.map_err(|e|e.to_string())?;
+ if let Some(p)=path{Ok(Some(state.0.lock().map_err(|e|e.to_string())?.import(&p,&format)?))}else{Ok(None)}
 }
 #[tauri::command]
 fn list_recipes()->core::Result<Vec<RecipeItem>>{core::recipes()}
@@ -63,7 +68,7 @@ async fn export_photo(state:State<'_,AppState>,local:State<'_,LocalState>,edit:E
  let s=state.current()?;let l=local.selected(&edit)?;tauri::async_runtime::spawn_blocking(move||{
   let p=match rfd::FileDialog::new().add_filter("16位 PNG",&["png"]).set_file_name("edited.png").save_file(){Some(p)=>p,None=>return Ok(false)};
   if p.extension().and_then(|s|s.to_str()).map(|s|s.eq_ignore_ascii_case("png"))!=Some(true){return Err("请选择 PNG 文件".into());}
-  core::export_selected(&s,&edit,&p,l.as_deref());Ok(true)
+  core::export_selected(&s,&edit,&p,l.as_deref())?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
@@ -74,4 +79,8 @@ async fn export_edit(state:State<'_,AppState>,edit:Edit)->core::Result<bool>{
   core::save_edit(&s,&edit,&p)?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
-fn main(){tauri::Builder::default().manage(AppState::default()).manage(LocalState::default()).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,list_recipes,open_photo,open_raw_photo,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+fn main(){tauri::Builder::default().manage(AppState::default()).setup(|app|{
+ let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
+ let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
+ app.manage(LocalState(Mutex::new(store)));Ok(())
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,list_local,list_recipes,open_photo,open_raw_photo,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCube=null,request=0,timer;
+let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer;
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"))}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
  for(const r of recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))){
@@ -14,7 +14,7 @@ function list(){
   const s=document.createElement("button");s.className="star";s.textContent=favorites.has(r.id)?"★":"☆";s.title="收藏";s.onclick=()=>{if(favorites.has(r.id))favorites.delete(r.id);else favorites.add(r.id);try{localStorage.setItem("favorites",JSON.stringify([...favorites]))}catch{}list()};
   row.append(b,s);$("recipes").append(row)
  }
- $("selected").textContent=(selected===localCube?.id?localCube.name_zh:recipes.find(r=>r.id===selected)?.name_zh)||"—";controls();
+ $("selected").textContent=(localCubes.find(r=>r.id===selected)?.name_zh||recipes.find(r=>r.id===selected)?.name_zh)||"—";controls();
 }
 async function render(id){
  if(!session||busy)return;
@@ -39,12 +39,18 @@ function histogram(result){
 $("openRaw").onclick=()=>exclusive(async()=>{status("选择 RAW 和可信 LibRaw EXE…");const result=await invoke("open_raw_photo",{options:{white_balance:$("wb").value,brightness:Number($("brightness").value),highlight:Number($("highlight").value),quality:3,half_size:$("half").checked}});if(!result){status("取消");return}session=true;$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("RAW 已导入")});
 $("loadSidecar").onclick=()=>exclusive(async()=>{const e=await invoke("import_edit");if(!e){status("取消");return}selected=e.recipe_id;$("strength").value=e.strength*100;$("interpolation").value=e.interpolation;list();status("编辑参数已恢复")});
 
-$("cubeImport").onclick=()=>exclusive(async()=>{
- if(!$("cubeSrgb").checked){status("请先确认 CUBE 输入和输出均为显示 sRGB");return}
- const l=await invoke("import_cube");if(!l)return;
- localCube=l;selected=l.id;$("localCube").replaceChildren();
- const b=document.createElement("button");b.textContent=l.name_zh+" · "+l.size+"³";b.onclick=()=>{selected=l.id;list();schedule()};$("localCube").append(b);list();status("本地 LUT 已载入；仅本次会话，不支持保存为编辑记录")
-});
+async function refreshLocal(){
+ localCubes=await invoke("list_local");$("localCube").replaceChildren();
+ for(const l of localCubes){const b=document.createElement("button");b.textContent=l.name_zh+" · "+l.size+"³";b.onclick=()=>{if(busy)return;selected=l.id;list();schedule()};$("localCube").append(b)}
+ list();
+}
+function importLocal(format){return exclusive(async()=>{
+ if(!$("cubeSrgb").checked){status("请先确认 LUT 输入和输出均为显示 sRGB");return}
+ const l=await invoke("import_cube",{format,confirmedSrgb:true});if(!l)return;
+ selected=l.id;await refreshLocal();status("本地 LUT 已保存；重复文件自动去重")
+})}
+$("cubeImport").onclick=()=>importLocal("cube");$("haldImport").onclick=()=>importLocal("hald");
+try{await refreshLocal()}catch(e){status("本地模板库："+String(e))}
 let catalogOffset=0,catalogRequest=0;
 async function queryCatalog(reset=false){
  if(reset)catalogOffset=0;const seq=++catalogRequest;

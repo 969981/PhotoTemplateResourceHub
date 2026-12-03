@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions),windows_subsystem = "windows")]
-use std::sync::{Arc,Mutex};
+use std::{sync::{Arc,Mutex},collections::BTreeMap};
 use photo_studio::{self as core,AppState,Edit,Opened,RecipeItem,RawOptions,PreviewResult};
 use tauri::{State,Manager};
 struct CatalogState(Mutex<rusqlite::Connection>);
@@ -24,12 +24,24 @@ fn cancel_xmp(state:State<'_,PendingXmp>)->core::Result<()>{
  *state.0.lock().map_err(|e|e.to_string())?=None;Ok(())
 }
 #[tauri::command]
-fn confirm_xmp(state:State<'_,PendingXmp>,local:State<'_,LocalState>,sha256:String,accepted_approximation:bool)->core::Result<core::catalog::LocalInfo>{
+fn confirm_xmp(state:State<'_,PendingXmp>,local:State<'_,LocalState>,sha256:String,accepted_approximation:bool,changes:BTreeMap<String,f64>)->core::Result<core::catalog::LocalInfo>{
  if !accepted_approximation{return Err("必须明确接受近似转换及参数损失".into());}
  let mut guard=state.0.lock().map_err(|e|e.to_string())?;
  if guard.as_ref().map(|p|p.sha256.as_str())!=Some(sha256.as_str()){return Err("待导入 XMP 已变化，请重新检查".into());}
- let p=guard.take().ok_or("没有待确认 XMP")?;
- local.0.lock().map_err(|e|e.to_string())?.import_xmp(&p)
+ let p=guard.as_ref().ok_or("没有待确认 XMP")?;
+ let result=local.0.lock().map_err(|e|e.to_string())?.import_xmp_edited(p,&changes)?;
+ *guard=None;Ok(result)
+}
+#[tauri::command]
+async fn preview_xmp(state:State<'_,PendingXmp>,photo:State<'_,AppState>,sha256:String,changes:BTreeMap<String,f64>,strength:f32,interpolation:String)->core::Result<PreviewResult>{
+ let p={let guard=state.0.lock().map_err(|e|e.to_string())?;let p=guard.as_ref().ok_or("没有待确认 XMP")?;if p.sha256!=sha256{return Err("待导入 XMP 已变化".into());}p.clone()};
+ let s=photo.current()?;
+ tauri::async_runtime::spawn_blocking(move||{
+  let edited=p.edited(&changes)?;let data=edited.cube()?;
+  let l=core::catalog::parse_local(&data,&p.name,"cube")?;
+  let edit=Edit{recipe_id:l.info.id.clone(),strength,interpolation};
+  core::preview_selected(&s,&edit,Some(&l))
+ }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 fn xmp_reports(local:State<'_,LocalState>,id:String)->core::Result<Vec<serde_json::Value>>{
@@ -118,4 +130,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,cancel_xmp,xmp_reports,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

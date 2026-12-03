@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null;
+let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={};
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp}
 function filteredRecipes(){const q=$("search").value.trim().toLowerCase();return recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
@@ -89,7 +89,7 @@ $("thumbs").onclick=()=>{thumbPage=0;showThumbnails()};$("thumbPrev").onclick=()
 function showXmpReports(reviews,editable){
  $("xmpReview").hidden=false;$("xmpConsent").checked=false;
  $("xmpConsent").parentElement.hidden=!editable;$("xmpConfirm").hidden=!editable;$("xmpCancel").textContent=editable?"取消":"关闭";
- const root=$("xmpReport");root.replaceChildren();
+ const root=$("xmpReport");root.replaceChildren();$("xmpEditor").hidden=!editable;$("xmpPreviewImage").removeAttribute("src");
  if(!reviews.length){root.textContent="此模板没有 XMP 转换报告";return}
  for(const review of reviews){
   const r=review.report,head=document.createElement("p");head.textContent=review.name+" · "+r.algorithm+" · SHA256 "+review.sha256;root.append(head);
@@ -97,20 +97,37 @@ function showXmpReports(reviews,editable){
   if(r.advanced?.controls){const d=document.createElement("details"),t=document.createElement("summary"),v=document.createElement("p");t.textContent="高级映射参数值";v.textContent=Object.entries(r.advanced.controls).map(([k,x])=>k+": "+x).join("、")||"无";d.append(t,v);root.append(d);}
   for(const [label,items] of [["已近似映射",r.mapped],["未支持（不会应用）",r.unsupported],["拒绝的参数",Object.entries(r.rejected).map(([k,v])=>k+": "+v)],["元数据（不影响计算）",r.metadata]]){
    const d=document.createElement("details"),title=document.createElement("summary"),body=document.createElement("p");
-   title.textContent=label+" · "+items.length;body.textContent=items.join("、")||"无";d.append(title,body);d.open=label!=="元数据（不影响计算）";root.append(d);
+   title.textContent=label+" · "+items.length;body.textContent=items.map(k=>review.labels?.[k]&&review.labels[k]!==k?review.labels[k]+" ("+k+")":k).join("、")||"无";d.append(title,body);d.open=label!=="元数据（不影响计算）";root.append(d);
   }
  }
 }
 $("xmpImport").onclick=()=>exclusive(async()=>{
  pendingXmp=null;$("xmpReview").hidden=true;
  const r=await invoke("inspect_xmp");if(!r){status("已取消 XMP 检查");return}
- pendingXmp=r;showXmpReports([r],true);status("请核对转换损失报告后确认");
+ pendingXmp=r;xmpChanges={};showXmpReports([r],true);renderXmpFields();status("请核对转换损失报告后确认");
 });
 $("xmpConsent").onchange=controls;
 $("xmpConfirm").onclick=()=>exclusive(async()=>{
  if(!pendingXmp||!$("xmpConsent").checked)return;
- const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,acceptedApproximation:true});
+ const l=await invoke("confirm_xmp",{sha256:pendingXmp.sha256,acceptedApproximation:true,changes:xmpChanges});
  pendingXmp=null;$("xmpReview").hidden=true;selected=l.id;await refreshLocal();status("XMP 近似 LUT 已保存，原始文件未修改");
 });
 $("xmpCancel").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;$("xmpReview").hidden=true;status("已关闭 XMP 报告")});
 $("xmpHistory").onclick=()=>exclusive(async()=>{await invoke("cancel_xmp");pendingXmp=null;showXmpReports(await invoke("xmp_reports",{id:selected}),false)});
+
+function renderXmpFields(){
+ const root=$("xmpFields");root.replaceChildren();if(!pendingXmp)return;
+ const groups=new Map();
+ for(const field of pendingXmp.fields||[]){
+  if(!groups.has(field.group)){const d=document.createElement("details"),title=document.createElement("summary");title.textContent=field.group;d.append(title);d.open=field.group==="基础调色";groups.set(field.group,d);root.append(d);}
+  const row=document.createElement("label"),name=document.createElement("span"),input=document.createElement("input");
+  name.textContent=field.name_zh+" ("+field.key+")";input.type="number";input.min=field.min;input.max=field.max;input.step="any";
+  input.value=xmpChanges[field.key]??Number(field.value.toFixed(8));
+  input.onchange=()=>{const value=input.valueAsNumber;if(!Number.isFinite(value)||value<field.min||value>field.max){input.value=xmpChanges[field.key]??Number(field.value.toFixed(8));status("参数超出支持范围");return;}
+   if(Math.abs(value-field.value)<1e-8)delete xmpChanges[field.key];else xmpChanges[field.key]=value;
+   $("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls();};
+  row.append(name,input);groups.get(field.group).append(row);
+ }
+}
+$("xmpReset").onclick=()=>{xmpChanges={};renderXmpFields();$("xmpPreviewImage").removeAttribute("src");$("xmpConsent").checked=false;controls()};
+$("xmpPreview").onclick=()=>exclusive(async()=>{if(!pendingXmp)return;const result=await invoke("preview_xmp",{sha256:pendingXmp.sha256,changes:xmpChanges,strength:Number($("strength").value)/100,interpolation:$("interpolation").value});$("xmpPreviewImage").src=result.url;status("XMP 草稿预览 · 尚未保存")});

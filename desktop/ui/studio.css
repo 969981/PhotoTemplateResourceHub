@@ -6,3 +6,5 @@
 #thumbGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}#thumbGrid button{background:#343a35;color:#ecece5;padding:4px;min-width:0}#thumbGrid img{display:block;height:65px;width:100%;object-fit:contain;border-radius:3px}#thumbGrid span{display:block;font-size:11px;overflow-wrap:anywhere}#thumbs{margin-top:10px;width:100%}#thumbPrev,#thumbNext{padding:6px;margin-right:4px}
 
 #xmpReview{border:1px solid #50564e;padding:8px;margin:8px 0;background:#202321;overflow-wrap:anywhere}#xmpReview[hidden]{display:none}#xmpReview details{font-size:12px;margin:6px 0}#xmpReview p{font-size:11px;line-height:1.5}#xmpImport,#xmpHistory{margin-top:6px;width:100%}#xmpConfirm,#xmpCancel{margin:4px 0;width:100%}
+
+#xmpFields label{display:grid;gap:4px;margin:8px 0}#xmpFields input{width:100%}#xmpEditor[hidden]{display:none}#xmpPreviewImage{max-height:180px;width:100%;object-fit:contain}#xmpPreviewImage:not([src]){display:none}#xmpReset,#xmpPreview{width:100%;margin:4px 0}

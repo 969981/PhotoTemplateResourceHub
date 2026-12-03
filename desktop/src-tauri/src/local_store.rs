@@ -1,5 +1,6 @@
 //! User-owned LUTs only, stored separately from read-only candidate metadata.
-use std::{path::Path,sync::Arc};
+use std::{path::Path,sync::Arc,collections::BTreeMap};
+use sha2::{Sha256,Digest};
 use rusqlite::{Connection,params};
 use crate::{catalog::{self,Local,LocalInfo},Result,err};
 pub struct Store{db:Connection,active:Option<Arc<Local>>}
@@ -9,6 +10,7 @@ impl Store{
   db.execute_batch("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
   CREATE TABLE IF NOT EXISTS local_lut(id TEXT PRIMARY KEY,name TEXT NOT NULL,format TEXT NOT NULL CHECK(format IN ('cube','hald')),size INTEGER NOT NULL CHECK(size BETWEEN 2 AND 65),payload BLOB NOT NULL CHECK(length(payload)<=33554432));
   CREATE TABLE IF NOT EXISTS xmp_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,source_name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm));
+  CREATE TABLE IF NOT EXISTS xmp_edit_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,edit_sha256 TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm,edit_sha256));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -39,8 +41,19 @@ impl Store{
   tx.commit().map_err(err)?;
   self.active=None;Ok(self.get(&id)?.info.clone())
  }
+ pub fn import_xmp_edited(&mut self,p:&crate::xmp_import::Pending,changes:&BTreeMap<String,f64>)->Result<LocalInfo>{
+  if changes.is_empty(){return self.import_xmp(p);}
+  let edited=p.edited(changes)?;let data=edited.cube()?;
+  let name=format!("{} · XMP自定义",p.name);let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();
+  let edit_sha256=format!("{:x}",Sha256::digest(serde_json::to_vec(changes).map_err(err)?));
+  let report=serde_json::to_string(&serde_json::json!({"name":p.name,"sha256":p.sha256,"report":edited.report,"fields":xmp_core::editor::fields(&edited.report),"original_report":p.report,"edits":changes,"edit_sha256":edit_sha256})).map_err(err)?;
+  let tx=self.db.transaction().map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO xmp_edit_origin VALUES(?1,?2,?3,?4,?5)",params![id,p.sha256,p.report.algorithm,edit_sha256,report]).map_err(err)?;
+  tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
+ }
  pub fn xmp_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
-  let mut st=self.db.prepare("SELECT report_json FROM xmp_origin WHERE local_id=?1 ORDER BY source_sha256,algorithm LIMIT 32").map_err(err)?;
+  let mut st=self.db.prepare("SELECT report_json FROM (SELECT report_json,source_sha256,algorithm,'' AS edit_sha256 FROM xmp_origin WHERE local_id=?1 UNION ALL SELECT report_json,source_sha256,algorithm,edit_sha256 FROM xmp_edit_origin WHERE local_id=?1) ORDER BY source_sha256,algorithm,edit_sha256 LIMIT 32").map_err(err)?;
   let rows=st.query_map(params![id],|r|r.get::<_,String>(0)).map_err(err)?;
   let mut out=Vec::new();for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}
   Ok(out)
@@ -64,6 +77,8 @@ mod tests{
   assert_eq!(p.report.mapped,vec!["Exposure2012"]);assert_eq!(p.report.unsupported,vec!["Temperature"]);
   let id={let mut store=Store::open(&db).unwrap();let a=store.import_xmp(&p).unwrap();assert_eq!(a.size,33);assert_eq!(store.import_xmp(&p).unwrap().id,a.id);assert_eq!(store.list().unwrap().len(),1);a.id};
   {let mut store=Store::open(&db).unwrap();let reports=store.xmp_reports(&id).unwrap();assert_eq!(reports.len(),1);assert_eq!(reports[0]["sha256"],p.sha256);assert_eq!(reports[0]["report"]["adobe_equivalence_validated"],false);let l=store.get(&id).unwrap();assert!(l.lut.sample([0.3;3]).unwrap()[0]>0.3);}
+  let variant={let mut store=Store::open(&db).unwrap();let changes=BTreeMap::from([("Exposure2012".into(),1.)]);let a=store.import_xmp_edited(&p,&changes).unwrap();assert_ne!(a.id,id);assert_eq!(store.import_xmp_edited(&p,&changes).unwrap().id,a.id);assert_eq!(store.list().unwrap().len(),2);a.id};
+  {let store=Store::open(&db).unwrap();let rows=store.xmp_reports(&variant).unwrap();assert_eq!(rows.len(),1);assert_eq!(rows[0]["original_report"]["parameters"]["exposure"],0.4);assert_eq!(rows[0]["report"]["parameters"]["exposure"],1.);assert_eq!(store.xmp_reports(&id).unwrap().len(),1);}
   let unsupported=br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Temperature="6000"/></rdf:RDF>"#;
   assert!(crate::xmp_import::Pending::from_bytes("no.xmp".into(),unsupported).unwrap().cube().is_err());
   std::fs::remove_dir_all(dir).unwrap();

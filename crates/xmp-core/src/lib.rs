@@ -5,10 +5,11 @@ use recipe_core::Parameters;
 use serde::Serialize;
 use serde_json::{json,Value};
 pub mod advanced;
+pub mod editor;
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MAX:usize=8*1024*1024;
-#[derive(Serialize,Debug)]
+#[derive(Serialize,Debug,Clone)]
 pub struct Report{
  pub algorithm:&'static str,pub observed:Vec<String>,pub mapped:Vec<String>,
  pub unsupported:Vec<String>,pub rejected:BTreeMap<String,String>,pub metadata:Vec<String>,

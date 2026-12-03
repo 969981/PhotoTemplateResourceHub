@@ -16,7 +16,7 @@ def project(info):
 def main():
     p=argparse.ArgumentParser();p.add_argument("binary",type=Path);p.add_argument("root",type=Path);p.add_argument("--expected",type=int,required=True);a=p.parse_args()
     paths=[f for f in sorted(a.root.rglob("*")) if f.is_file() and ".git" not in f.relative_to(a.root).parts and (f.suffix.lower() in {".np3",".np2",".ncp"} or (not f.suffix and f.read_bytes()[:4]==n.MAGIC))]
-    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0}
+    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0,"lut_prediction_parity":0,"lut_prediction_samples":0,"curve_fixed_edit_parity":0,"curve_resize_parity":0,"curve_resize_inapplicable":0,"curve_add_parity":0,"curve_remove_parity":0,"curve_mode_inapplicable":0}
     if len(paths)!=a.expected:raise ValueError("corpus size mismatch")
     with tempfile.TemporaryDirectory() as tmp:
         for i,f in enumerate(paths):
@@ -33,6 +33,13 @@ def main():
             counts["classic_container_parity"]+=py["semantic_status"] in {"classic_np3_candidate","legacy_ncp_candidate"}
             counts["curve_parity"]+="curve" in py;counts["comment_parity"]+="comment" in py
             counts["classic_semantic_parity"]+="classic" in py
+            if "curve" in py:
+                cv=py["curve"]
+                expected=n.generate_lut(cv["points"],cv["levels"])
+                actual=json.loads(subprocess.check_output([str(a.binary),"predict-lut",str(f)],text=True,encoding="utf-8"))
+                if actual!=expected:
+                    raise ValueError(f"{f}: candidate LUT mismatch")
+                counts["lut_prediction_parity"]+=1;counts["lut_prediction_samples"]+=len(actual)
             if py["semantic_status"]=="flexible_color":
                 cases=[]
                 for k,(_,scale,lo,hi) in n.FIELDS.items():
@@ -69,5 +76,32 @@ def main():
                         batch["comment"]="验" if len(raw)>3 else "x"
                         expected=n.edit_comment(expected,batch["comment"])
                 check(batch,expected);counts["edit_batch_verified"]+=1
+                def check_curve(request,expected):
+                    req.write_text(json.dumps(request),encoding="utf-8")
+                    subprocess.run([str(a.binary),"curve",str(f),str(req),str(dest),"--experimental"],check=True)
+                    if dest.read_bytes()!=expected:
+                        raise ValueError(f"{f}: curve operation mismatch {request['operation']}")
+                    dest.unlink()
+                if "curve" in py:
+                    pts=[list(p) for p in py["curve"]["points"]]
+                    check_curve({"operation":"edit","points":pts},data)
+                    pts[1][1]=pts[1][1]+1 if pts[1][1]<255 else 254
+                    check_curve({"operation":"edit","points":pts},n.edit_curve(data,pts,True))
+                    counts["curve_fixed_edit_parity"]+=1
+                    if n.verify_resize(data,py)=="verified":
+                        for pts in [[[0,0],[255,255]],[[round(i*255/19),round(i*255/19)] for i in range(20)]]:
+                            check_curve({"operation":"edit","points":pts,"resize":True},n.edit_curve(data,pts,True,True))
+                        counts["curve_resize_parity"]+=1
+                    else: counts["curve_resize_inapplicable"]+=1
+                mode=n.verify_curve_mode(data,py)
+                if mode=="add_remove_verified":
+                    pts=[[0,0],[128,128],[255,255]]
+                    check_curve({"operation":"add","points":pts},n.curve_mode(data,points=pts,experimental=True))
+                    counts["curve_add_parity"]+=1
+                elif mode=="remove_verified":
+                    restore={k:0 for k in n.CURVE_EXCLUSIVE}
+                    check_curve({"operation":"remove","restore":restore},n.curve_mode(data,restore=restore,experimental=True))
+                    counts["curve_remove_parity"]+=1
+                else: counts["curve_mode_inapplicable"]+=1
     print(json.dumps(counts,indent=2))
 if __name__=="__main__":main()

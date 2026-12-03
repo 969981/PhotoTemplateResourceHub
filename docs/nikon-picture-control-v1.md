@@ -96,3 +96,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 移植经典 NP3/NCP 字段和状态候选解析，保持 Python 的未知 base code 与原始值语义。Rust 编辑请求使用 JSON，支持名称、9 项基础参数、24 项 HSL、11 项色彩分级以及已有固定长度 UTF-8 备注；不支持经典模式写入和曲线生成。所有编辑在克隆容器上完成，错误不修改输入，CLI 只创建新文件。
 - nikon-inspect edit INPUT REQUEST.json OUTPUT。请求示例 {"name":"Portrait","parameters":{"saturation":-10},"colors":{"blender.red.hue":5},"comment":null}。
 - 全量 parity 对两个语料库独立比较全部适用字段的单字段变异与组合编辑输出，包含经典候选语义，不将不适用项算为成功。
+
+## V2.4 Rust 原生曲线引擎
+
+- 新增 curve.rs，独立移植 Python 的默认自然三次样条、Gamma/Levels 顺序、257 项采样与 ties-to-even 量化。predict-lut INPUT 输出候选 LUT（不是原版算法完全恢复）。
+- nikon-inspect curve INPUT REQUEST.json OUTPUT --experimental：operation=edit（points、resize）、add（points）、remove（restore 五项显式数值）。保持模板保留位与互斥标志，拒绝未验证的 padding / Tag 顺序及非法状态。原曲线无修改时原样保留，不重新生成。
+- 两份语料对照候选 LUT 全部采样值、固定点编辑、2/20 点 resize、曲线增删的完整输出字节。不适用样本单列。未进行相机/NX Studio 实测，仍属实验功能。

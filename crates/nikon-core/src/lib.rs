@@ -1,5 +1,6 @@
 //! Lossless Nikon Picture Control container and independently decoded Flexible Color fields.
 //! Semantic mappings follow the repository's Python research contract, not an official Nikon specification.
+pub mod curve;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

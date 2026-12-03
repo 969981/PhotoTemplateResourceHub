@@ -1,0 +1,24 @@
+{
+  "revision": "9e1d2b68d5e89f374282db56f81fa492086063e6",
+  "recipes": 100,
+  "luts": 300,
+  "unique_file_hashes": 300,
+  "photo_renders": 1200,
+  "parity_values": 94642500,
+  "max_absolute_error": 0,
+  "desktop": {
+    "run": 47014073093,
+    "artifact": 15674914904,
+    "bytes": 4822044,
+    "tests": 4
+  },
+  "runs": {
+    "render": 47014073045,
+    "parity": 47014072994,
+    "browser": 47014073039,
+    "cli": 47014073081,
+    "validate": 47014073060
+  },
+  "all_passed": true,
+  "visual_review_approved": false
+}

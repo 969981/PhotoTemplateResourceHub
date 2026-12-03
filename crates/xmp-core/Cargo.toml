@@ -1,0 +1,9 @@
+[package]
+name = "xmp-core"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+roxmltree = "=0.20.0"
+serde.workspace = true
+serde_json.workspace = true
+recipe-core = { path = "../recipe-core" }

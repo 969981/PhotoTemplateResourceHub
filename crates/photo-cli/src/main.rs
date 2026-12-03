@@ -8,6 +8,16 @@ fn cube(lut:&Lut,path:&Path)->Result<(),Box<dyn Error>>{
 fn main()->Result<(),Box<dyn Error>>{
  let args:Vec<String>=std::env::args().collect();let c=recipe_core::catalog()?;
  match args.get(1).map(String::as_str){
+ Some("xmp-info") if args.len()==3=>{
+   let report=xmp_core::inspect_file(Path::new(&args[2]))?;
+   println!("{}",serde_json::to_string_pretty(&report)?);
+ },
+ Some("xmp-cube") if args.len()==6&&args[5]=="--accept-approximation"=>{
+   let report=xmp_core::inspect_file(Path::new(&args[2]))?;
+   if report.mapped.is_empty(){return Err("no supported XMP parameters".into());}
+   eprintln!("Approximate display sRGB only; {} mapped, {} unsupported, {} rejected; NOT Adobe rendering",report.mapped.len(),report.unsupported.len(),report.rejected.len());
+   cube(&report.parameters()?.generate(args[3].parse()?)?,Path::new(&args[4]))?;
+ },
  Some("raw-apply-options") if args.len()==13=>{
    use raw_core::develop::{DevelopOptions,WhiteBalance};
    let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
@@ -93,6 +103,6 @@ fn main()->Result<(),Box<dyn Error>>{
      im.write_to(&mut BufWriter::new(file),image::ImageFormat::Png)?;println!("{}",dest.display());
    }
  },
- _=>return Err("usage: photo-cli raw-apply-options ID STRENGTH DCRAW_EMU IN OUT WB BRIGHTNESS HIGHLIGHT QUALITY full|half INTERPOLATION | raw-apply ID STRENGTH DCRAW_EMU INPUT OUTPUT.png | raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
+ _=>return Err("usage: photo-cli xmp-info INPUT.xmp | xmp-cube INPUT.xmp SIZE OUT.cube --accept-approximation | raw-apply-options ID STRENGTH DCRAW_EMU IN OUT WB BRIGHTNESS HIGHLIGHT QUALITY full|half INTERPOLATION | raw-apply ID STRENGTH DCRAW_EMU INPUT OUTPUT.png | raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
  };Ok(())
 }

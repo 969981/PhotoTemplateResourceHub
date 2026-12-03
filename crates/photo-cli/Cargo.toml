@@ -10,3 +10,4 @@ image-core = { path = "../image-core" }
 color-core = { path = "../color-core" }
 raw-core = { path = "../raw-core" }
 serde_json.workspace = true
+xmp-core = { path = "../xmp-core" }

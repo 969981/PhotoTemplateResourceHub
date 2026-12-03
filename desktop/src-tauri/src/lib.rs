@@ -34,7 +34,24 @@ fn hash_file(path:&Path)->Result<String>{
  let mut file=fs::File::open(path).map_err(err)?;let mut h=Sha256::new();let mut buf=[0;65536];
  loop{let n=file.read(&mut buf).map_err(err)?;if n==0{break;}h.update(&buf[..n]);}Ok(format!("{:x}",h.finalize()))
 }
-fn catalog_hash()->String{format!("{:x}",Sha256::digest(include_bytes!("../../../recipes/chinese-styles.json")))}
+const CURRENT_CATALOG:&str=include_str!("../../../recipes/chinese-styles.json");
+const HISTORY:[&str;2]=[include_str!("../../../recipes/history/v018.json"),include_str!("../../../recipes/history/v019.json")];
+fn catalog_hash()->String{format!("{:x}",Sha256::digest(CURRENT_CATALOG.as_bytes()))}
+fn recipe_fingerprint(catalog:&str,id:&str)->Result<String>{
+ let d:serde_json::Value=serde_json::from_str(catalog).map_err(err)?;
+ let r=d["recipes"].as_array().ok_or("invalid catalog")?.iter().find(|r|r["id"].as_str()==Some(id)).ok_or("unknown recipe")?;
+ let identity=serde_json::json!({"algorithm":"display-rgb-recipe-v08-lut33","parameters":r["parameters"],"input":r["input_color_space"],"output":r["output_color_space"]});
+ Ok(format!("{:x}",Sha256::digest(serde_json::to_vec(&identity).map_err(err)?)))
+}
+fn legacy_recipe_valid(hash:&str,id:&str)->Result<bool>{
+ let current=recipe_fingerprint(CURRENT_CATALOG,id)?;
+ for text in std::iter::once(CURRENT_CATALOG).chain(HISTORY){
+  if format!("{:x}",Sha256::digest(text.as_bytes()))==hash{
+   return Ok(recipe_fingerprint(text,id)?==current)
+  }
+ }
+ Ok(false)
+}
 #[derive(Serialize,Deserialize,Clone,Debug)]
 #[serde(deny_unknown_fields)]
 pub struct RawOptions{pub white_balance:String,pub brightness:f32,pub highlight:u8,pub quality:u8,pub half_size:bool}
@@ -100,13 +117,18 @@ pub fn preview_selected(s:&Session,edit:&Edit,local:Option<&catalog::Local>)->Re
 }
 #[derive(Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Sidecar{schema_version:String,identity:String,catalog_sha256:String,source_name:String,source_width:u32,source_height:u32,color_policy:String,edit:Edit}
+struct Sidecar{schema_version:String,identity:String,catalog_sha256:String,#[serde(default,skip_serializing_if="Option::is_none")] recipe_sha256:Option<String>,source_name:String,source_width:u32,source_height:u32,color_policy:String,edit:Edit}
 pub fn load_edit(s:&Session,path:&Path)->Result<Edit>{
  let mut data=Vec::new();fs::File::open(path).map_err(err)?.take(65537).read_to_end(&mut data).map_err(err)?;
  if data.len()>65536{return Err("sidecar exceeds 64KiB".into());}
  let r:Sidecar=serde_json::from_slice(&data).map_err(err)?;
- if r.schema_version!="1.1"||r.identity!=s.identity||r.catalog_sha256!=catalog_hash()||r.source_name!=s.name||r.source_width!=s.full.width()||r.source_height!=s.full.height()||r.color_policy!=s.source{return Err("sidecar source or catalog mismatch".into());}
- r.edit.options()?;if !recipes()?.iter().any(|x|x.id==r.edit.recipe_id){return Err("unknown recipe".into());}Ok(r.edit)
+ if r.identity!=s.identity||r.source_name!=s.name||r.source_width!=s.full.width()||r.source_height!=s.full.height()||r.color_policy!=s.source{return Err("sidecar source or catalog mismatch".into());}
+ r.edit.options()?;
+ let valid=match r.schema_version.as_str(){
+ "1.1"=>r.recipe_sha256.is_none()&&legacy_recipe_valid(&r.catalog_sha256,&r.edit.recipe_id)?,
+ "1.2"=>r.recipe_sha256.as_deref()==Some(recipe_fingerprint(CURRENT_CATALOG,&r.edit.recipe_id)?.as_str()),
+ _=>false};
+ if !valid{return Err("配方版本不匹配或历史目录未知".into());}Ok(r.edit)
 }
 pub fn export(s:&Session,edit:&Edit,path:&Path)->Result<()>{
  export_selected(s,edit,path,None)
@@ -121,7 +143,7 @@ pub fn export_selected(s:&Session,edit:&Edit,path:&Path,local:Option<&catalog::L
 pub fn save_edit(s:&Session,edit:&Edit,path:&Path)->Result<()>{
  edit.options()?;
  if !recipes()?.iter().any(|r|r.id==edit.recipe_id){return Err("未知配方".into());}
- let data=serde_json::to_vec_pretty(&Sidecar{schema_version:"1.1".into(),identity:s.identity.clone(),catalog_sha256:catalog_hash(),source_name:s.name.clone(),source_width:s.full.width(),source_height:s.full.height(),color_policy:s.source.clone(),edit:edit.clone()}).map_err(err)?;
+ let data=serde_json::to_vec_pretty(&Sidecar{schema_version:"1.2".into(),identity:s.identity.clone(),catalog_sha256:catalog_hash(),recipe_sha256:Some(recipe_fingerprint(CURRENT_CATALOG,&edit.recipe_id)?),source_name:s.name.clone(),source_width:s.full.width(),source_height:s.full.height(),color_policy:s.source.clone(),edit:edit.clone()}).map_err(err)?;
  let mut file=fs::OpenOptions::new().create_new(true).write(true).open(path).map_err(err)?;
  if let Err(e)=file.write_all(&data).and_then(|_|file.flush()){drop(file);let _=fs::remove_file(path);return Err(err(e));}Ok(())
 }
@@ -144,6 +166,15 @@ mod tests{
   export(&s,&e,&out).unwrap();let bytes=fs::read(&out).unwrap();assert_eq!(bytes[24],16);assert_eq!(bytes[25],6);
   assert!(export(&s,&e,&out).is_err());assert_eq!(fs::read(&out).unwrap(),bytes);assert_eq!(fs::read(&input).unwrap(),original);
   save_edit(&s,&e,&side).unwrap();assert!(save_edit(&s,&e,&side).is_err());assert_eq!(load_edit(&s,&side).unwrap(),e);
+  let original_sidecar=fs::read(&side).unwrap();
+  let mut record:Sidecar=serde_json::from_slice(&original_sidecar).unwrap();
+  for old in HISTORY{
+   record.schema_version="1.1".into();record.recipe_sha256=None;record.catalog_sha256=format!("{:x}",Sha256::digest(old.as_bytes()));
+   fs::write(&side,serde_json::to_vec(&record).unwrap()).unwrap();assert_eq!(load_edit(&s,&side).unwrap(),e);
+  }
+  record.catalog_sha256="0".repeat(64);fs::write(&side,serde_json::to_vec(&record).unwrap()).unwrap();assert!(load_edit(&s,&side).is_err());
+  record.schema_version="1.2".into();record.recipe_sha256=Some("0".repeat(64));fs::write(&side,serde_json::to_vec(&record).unwrap()).unwrap();assert!(load_edit(&s,&side).is_err());
+  fs::write(&side,&original_sidecar).unwrap();
   let h=preview_stats(&s,&e).unwrap();assert_eq!(h.visible_pixels,24);for b in h.histogram{assert_eq!(b.iter().sum::<u32>(),24);}
   let ids=vec!["japanese-campus".to_string(),"cinematic-noir".to_string()];
   let thumbs=style_thumbnails(&s,&ids,0.7,"tetrahedral").unwrap();assert_eq!(thumbs.len(),2);assert_eq!((thumbs[0].width,thumbs[0].height),(6,4));assert_ne!(thumbs[0].url,thumbs[1].url);

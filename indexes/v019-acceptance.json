@@ -1,0 +1,21 @@
+{
+  "revision": "f70d9955ed74fd0ece063afe826b7c4333572060",
+  "recipes": 60,
+  "luts": 180,
+  "unique_file_hashes": 180,
+  "photo_renders": 720,
+  "parity_values": 56785500,
+  "max_absolute_error": 0,
+  "runs": {
+    "render": 47013277277,
+    "parity": 47013277303,
+    "browser": 47013277289,
+    "cli": 47013277285,
+    "validate": 47013277331
+  },
+  "desktop": {
+    "run": 47013277383,
+    "status": "in_progress_at_check"
+  },
+  "visual_review_approved": false
+}

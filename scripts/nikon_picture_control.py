@@ -872,6 +872,71 @@ def batch_xmp(rows,out):
     (out/"xmp-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
     return {"template_noop_verified":roundtrip,"baked_curve_noop_verified":baked,"edited_hue_verified":edited,"exported":sum(m["status"]=="approximate" for m in manifest),"skipped":sum(m["status"]=="skipped" for m in manifest),"curves":sum(m.get("curve_exported",False) for m in manifest),"grading":sum(m.get("grading_exported",False) for m in manifest),"negative_chroma_clamped":sum("negative_grading_chroma_clamped" in m.get("losses",[]) for m in manifest)}
 
+
+def layout_evidence(raw):
+    if len(raw)!=578 or not 2<=raw[8]<=20:
+        raise ValueError("unsupported curve block")
+    n=raw[8]
+    primary=[list(raw[i:i+2]) for i in range(9,9+2*n,2)]
+    shifted=[list(raw[i:i+2]) for i in range(11,11+2*n,2)]
+    increasing=lambda p: all(a[0]<b[0] for a,b in zip(p,p[1:]))
+    cv=curve_info(raw)
+    actual=cv["lut_u16_be"]
+    predicted=generate_lut(primary,cv["levels"]) if increasing(primary) else None
+    diffs=[abs(a-b) for a,b in zip(actual,predicted)] if predicted is not None else []
+    return {"count":n,"primary_increasing":increasing(primary),"shifted_increasing":increasing(shifted),
+            "shifted_equals_primary_without_first_plus_next_slot":shifted==primary[1:]+[list(raw[9+2*n:11+2*n])],
+            "primary_first":primary[0],"primary_last":primary[-1],"shifted_last":shifted[-1],
+            "first_lut_word":actual[0],"all_15bit":all(v<=32767 for v in actual),
+            "primary_mae":sum(diffs)/257 if diffs else None,"exact_samples":sum(d==0 for d in diffs),
+            "exact_curve":bool(diffs) and not any(diffs)}
+
+def audit_external(root,out,expected=None):
+    paths=sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in {".np3",".ncp",".np2"})
+    rows=[]; errors=[]
+    for p in paths:
+        try:
+            data=p.read_bytes(); info=inspect(data,fit_curves=False)
+            if not info["roundtrip"] or restore_json(info)!=data:
+                raise ValueError("container or JSON roundtrip")
+            row={"path":p.relative_to(root).as_posix(),"sha256":info["sha256"],"bytes":len(data),"format":info["format"],"version":info["version"],"roundtrip":True}
+            cv=one(parse(data),2)
+            if cv is not None:
+                row["curve"]=layout_evidence(cv)
+                if not row["curve"]["primary_increasing"]:
+                    raise ValueError("primary curve layout not supported")
+            comment=one(parse(data),0x10100)
+            if comment is not None:
+                if not comment or b"\0" not in comment or any(comment[comment.index(0):]):
+                    raise ValueError("unverified comment terminator")
+                if info["comment"].encode("utf-8")!=comment.split(b"\0",1)[0]:
+                    raise ValueError("comment UTF-8 roundtrip")
+                if edit_comment(edit_comment(data,"x"),info["comment"])!=data:
+                    raise ValueError("comment write/restore")
+                row["comment_verified"]=True
+                row["comment_bytes"]=len(comment)
+            rows.append(row)
+        except Exception as e:
+            errors.append({"path":p.relative_to(root).as_posix(),"error":str(e)})
+    curves=[r["curve"] for r in rows if "curve" in r]
+    result={"files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
+            "curves":len(curves),"primary_increasing":sum(c["primary_increasing"] for c in curves),
+            "shifted_increasing":sum(c["shifted_increasing"] for c in curves),
+            "shifted_equivalent":sum(c["shifted_equals_primary_without_first_plus_next_slot"] for c in curves),
+            "first_lut_zero":sum(c["first_lut_word"]==0 for c in curves),
+            "exact_curves":sum(c["exact_curve"] for c in curves),
+            "exact_samples":sum(c["exact_samples"] for c in curves),
+            "samples":257*len(curves),"max_point_count":max((c["count"] for c in curves),default=0),
+            "comments_verified":sum(r.get("comment_verified",False) for r in rows),
+            "max_comment_bytes":max((r.get("comment_bytes",0) for r in rows),default=0),
+            "rows":rows,"errors":errors}
+    out.mkdir(parents=True,exist_ok=True)
+    (out/"external-audit.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    if errors or not paths or (expected is not None and len(paths)!=expected):
+        raise SystemExit(1)
+
+
 def audit(root,out,expected=None):
     paths=[]
     for p in sorted(root.rglob("*")):
@@ -957,9 +1022,12 @@ def main():
     a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path)
     a=sub.add_parser("edit-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True);a.add_argument("--resize",action="store_true")
     a=sub.add_parser("from-json");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--source-path")
+    a=sub.add_parser("audit-external");a.add_argument("root",type=Path);a.add_argument("out",type=Path);a.add_argument("--expected",type=int)
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
+    elif args.cmd=="audit-external":
+        audit_external(args.root,args.out,args.expected)
     elif args.cmd=="inspect":
         print(json.dumps(inspect(args.file.read_bytes()),ensure_ascii=False,indent=2))
     elif args.cmd=="edit":

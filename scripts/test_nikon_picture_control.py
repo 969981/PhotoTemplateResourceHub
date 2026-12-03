@@ -182,6 +182,24 @@ class TestNikon(unittest.TestCase):
         summary=n.summarize_gamma([row,row])
         self.assertEqual(summary["duplicate_payloads"],1)
         self.assertEqual(summary["unique_rank"][0]["exact_curves"],1)
+    def test_external_layout(self):
+        raw=bytearray(578);raw[:9]=bytes.fromhex("493000ff00ff010003")
+        raw[9:15]=bytes([0,0,128,128,255,255])
+        import struct
+        struct.pack_into(">257H",raw,64,*[round(i*32767/256) for i in range(257)])
+        result=n.layout_evidence(bytes(raw))
+        self.assertTrue(result["primary_increasing"])
+        self.assertFalse(result["shifted_increasing"])
+        self.assertTrue(result["shifted_equals_primary_without_first_plus_next_slot"])
+        self.assertTrue(result["exact_curve"])
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"src";root.mkdir()
+            (root/"curve.NP3").write_bytes(data)
+            n.audit_external(root,Path(tmp)/"out",1)
+            import json
+            audit=json.loads((Path(tmp)/"out"/"external-audit.json").read_text())
+            self.assertEqual(audit["exact_curves"],1)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

@@ -30,3 +30,21 @@ jobs:
         with:
           name: nikon-audit-summary
           path: out/nikon/audit.json
+  external:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: noobsaibot666/nikon_cps_generator-converter
+          ref: 5200e9d693891491afdac84c367bbd046fb2f3bd
+          path: nikon-external
+          persist-credentials: false
+      - run: python scripts/nikon_picture_control.py audit-external nikon-external/docs/samples out/external --expected 17
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nikon-external-audit-summary
+          path: out/external/external-audit.json

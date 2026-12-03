@@ -65,3 +65,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 固定自然样条、257 项、15-bit 量化，比较 Gamma 指数（正/倒数/忽略）、7 种执行顺序、输入输出范围各两种处理，共 84 种候选。保持 V1.7 默认写入算法不变。
 - 对完整 578 字节曲线块 SHA-256 去重，分别统计原始样本、唯一曲线块、未精确重建样本、唯一未精确样本；输出排名和完全一致曲线/采样数。每曲线最佳候选仅为研究诊断，不作为生产算法。
 - 另核对 noobsaibot666/nikon_cps_generator-converter 的 src/np3_tonecurve.py：其外部样本存在不同的点表解释，不直接应用于当前 154 条 X 坐标递增样本；需独立外部语料验证，不静默改变现有布局。
+
+## V1.9 外部语料交叉验证
+
+- 固定 [noobsaibot666/nikon_cps_generator-converter@5200e9d](https://github.com/noobsaibot666/nikon_cps_generator-converter/tree/5200e9d693891491afdac84c367bbd046fb2f3bd/docs/samples) 的 17 个样本，单独执行 audit-external，不复制源文件到本仓库。源文件及来源许可保留在上游。
+- 对同一曲线块同时读取 0x09 与 0x0B 两种点表解释，比较严格递增、首尾点、偏移后的序列关系；比较 257 项原始 LUT 与默认候选的实际误差。已人工核对 5 个外部曲线：0x0B 相当于跳过第一个控制点，并读入后续填充，不能据此推断另一种格式。0x42 跳过首个 LUT word；该外部样本首字均为零，但本库大量非零首字，不能全局舍弃。
+- 外部审计独立验证 JSON/容器重建、UTF-8 备注读取与原长写回，记录实际样本的最大点数和备注长度。无相机或 Lightroom 实机验证。V1.8 最优研究候选 MAE 42.342539（Gamma 位于输出映射后），完整精确仍 112/154，默认写入算法不变。

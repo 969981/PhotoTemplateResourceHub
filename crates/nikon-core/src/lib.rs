@@ -30,6 +30,81 @@ fn hex(raw:&[u8])->String { raw.iter().map(|b|format!("{b:02x}")).collect() }
 fn be32(raw:&[u8])->u32 { u32::from_be_bytes(raw.try_into().expect("four-byte slice")) }
 fn text(raw:&[u8])->String { String::from_utf8_lossy(raw.split(|&b|b==0).next().unwrap_or_default()).into_owned() }
 
+
+fn base_name(code:u16)->Option<&'static str>{match code{1=>Some("Standard"),0x03c2=>Some("Neutral"),0x00c3=>Some("Vivid"),0x0014=>Some("D2XMode1"),0x03d5=>Some("D2XMode2"),0x00d6=>Some("D2XMode3"),0x0486=>Some("Portrait"),0x04c7=>Some("Landscape"),0x064d=>Some("Monochrome"),0x0020=>Some("Flexible Color"),_=>None}}
+fn scalar(raw:Option<u8>,scale:f64)->Value{
+    let state=match raw{None=>"missing",Some(0)=>"auto_candidate",Some(1)=>"curve_or_special",Some(255)=>"not_applicable",_=>"numeric"};
+    json!({"state":state,"value":if state=="numeric"{raw.map(|v|(f64::from(v)-128.)/scale)}else{None},"raw":raw})
+}
+const CLASSIC:[(&str,u32,f64);10]=[("sharpening",0x600,4.),("clarity",0x700,4.),("contrast",0x800,4.),("brightness",0x900,4.),("saturation",0xa00,4.),("hue",0xb00,4.),("filter_effect",0xc00,1.),("toning_type",0xd00,1.),("toning_strength",0xe00,4.),("mid_range_sharpening",0x1600,4.)];
+#[derive(Clone,Debug,Default,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditRequest{
+    pub name:Option<String>,
+    #[serde(default)]pub parameters:BTreeMap<String,f64>,
+    #[serde(default)]pub colors:BTreeMap<String,i32>,
+    pub comment:Option<String>,
+}
+impl Container{
+    fn replace(&mut self,tag:u32,payload:Vec<u8>)->Result<(),String>{
+        self.one(tag)?.ok_or_else(||format!("missing tag {tag:#x}"))?;
+        self.records.iter_mut().find(|r|r.tag==tag).unwrap().payload=payload;Ok(())
+    }
+    fn classic(&self,legacy:Option<&[u8]>)->Result<Value,String>{
+        if let Some(raw)=legacy{
+            if raw.len()!=36{return Ok(json!({}));}
+            let code=u16::from_be_bytes([raw[24],raw[25]]);
+            let fields=["sharpening","contrast","brightness","saturation","hue","filter_effect","toning_type","toning_strength"].into_iter().enumerate().map(|(i,k)|(k,scalar(Some(raw[28+i]),1.))).collect::<BTreeMap<_,_>>();
+            return Ok(json!({"base_code":format!("0x{code:04x}"),"base_name":base_name(code),"modified_raw":raw[26],"reserved_raw":raw[27],"fields":fields}));
+        }
+        let code=self.one(0x300)?.filter(|v|v.len()==2).map(|v|u16::from_be_bytes([v[0],v[1]]));
+        let mut fields=BTreeMap::new();
+        for (key,tag,scale) in CLASSIC{
+            let raw=self.one(tag)?;
+            let mut item=scalar(raw.filter(|v|v.len()==2).map(|v|v[0]),scale);
+            item["raw_hex"]=json!(raw.map(hex));item["tag"]=json!(format!("0x{tag:04x}"));
+            if raw.is_some_and(|v|v.len()==2&&v[1]!=if scale==4.{4}else{0}){item["state"]=json!("unverified_encoding");item["value"]=Value::Null;}
+            fields.insert(key,item);
+        }
+        Ok(json!({"base_code":code.map(|v|format!("0x{v:04x}")),"base_name":code.and_then(base_name),"fields":fields}))
+    }
+    pub fn edited(&self,request:&EditRequest)->Result<Self,String>{
+        let info=self.inspect()?;
+        if info["semantic_status"]!="flexible_color"{return Err("Flexible Color only".into());}
+        let mut out=self.clone();
+        if let Some(name)=&request.name{
+            if !(1..=19).contains(&name.len())||!name.bytes().all(|b|(32..=126).contains(&b))||self.one(0x200)?.map(|v|v.len())!=Some(20){return Err("invalid name or template".into());}
+            let mut v=name.as_bytes().to_vec();v.resize(20,0);out.replace(0x200,v)?;
+        }
+        for (key,&value) in &request.parameters{
+            let (_,tag,scale,lo,hi)=FIELDS.into_iter().find(|(k,_,_,_,_)|*k==key.as_str()).ok_or_else(||format!("unknown parameter {key}"))?;
+            if info["parameter_states"][key]!="numeric"||!value.is_finite()||value<lo||value>hi||(value*scale).fract()!=0.{return Err(format!("inactive, out of range or step: {key}"));}
+            let raw=self.one(tag)?.ok_or("missing parameter")?;
+            out.replace(tag,vec![(128.+value*scale) as u8,raw[1]])?;
+        }
+        for (key,&value) in &request.colors{
+            let parts:Vec<_>=key.split('.').collect();
+            let (tag,size,offset,hue,lo,hi)=match parts.as_slice(){
+                ["blender",channel,field]=>{let i=CHANNELS.iter().position(|v|v==channel).ok_or("unknown channel")?;let j=["hue","chroma","brightness"].iter().position(|v|v==field).ok_or("unknown field")?;(0x1f00,28,i*3+j,false,-100,100)}
+                ["grading",tone,field]=>{let i=TONES.iter().position(|v|v==tone).ok_or("unknown tone")?;let (j,hue)=match *field{"hue"=>(0,true),"chroma"=>(2,false),"brightness"=>(3,false),_=>return Err("unknown grading field".into())};(0x2000,20,i*4+j,hue,if hue{0}else{-100},if hue{360}else{100})}
+                ["grading","blending"]=>(0x2000,20,16,false,0,100),
+                ["grading","balance"]=>(0x2000,20,18,false,-100,100),
+                _=>return Err("unknown color field".into())};
+            if value<lo||value>hi{return Err("color out of range".into());}
+            let mut raw=out.one(tag)?.filter(|v|v.len()==size).ok_or("unexpected color record")?.to_vec();
+            if hue{raw[offset]=(raw[offset]&0xf0)|((value>>8) as u8);raw[offset+1]=(value&255) as u8;}else{raw[offset]=(value+128) as u8;}
+            out.replace(tag,raw)?;
+        }
+        if let Some(comment)=&request.comment{
+            let old=self.one(0x10100)?.ok_or("missing comment")?;
+            let pos=old.iter().position(|&b|b==0).ok_or("missing comment terminator")?;
+            if old[pos..].iter().any(|&b|b!=0)||comment.as_bytes().contains(&0)||comment.len()>=old.len(){return Err("comment must fit existing zero padded payload".into());}
+            let mut raw=comment.as_bytes().to_vec();raw.resize(old.len(),0);out.replace(0x10100,raw)?;
+        }
+        Ok(out)
+    }
+}
+
 impl Container {
     pub fn parse(data:&[u8])->Result<Self,String>{
         if !data.starts_with(MAGIC){return Err("bad magic".into());}
@@ -112,6 +187,7 @@ impl Container {
                 out["color_grading"]=Value::Object(grade);
             }
         }
+        if status=="legacy_ncp_candidate"{out["classic"]=self.classic(legacy)?;}else if status=="classic_np3_candidate"{out["classic"]=self.classic(None)?;}
         Ok(out)
     }
 }
@@ -120,6 +196,7 @@ impl Container {
 mod tests{
     use super::*;
     #[test]fn raw_roundtrip(){let c=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0xabcdef,payload:vec![1,2,3]},Record{tag:0xabcdef,payload:vec![]}]};let b=c.serialize().unwrap();assert_eq!(Container::parse(&b).unwrap(),c);assert!(c.one(0xabcdef).is_err());}
+    #[test]fn edit_atomic(){let c=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![128,1]},Record{tag:0x2000,payload:vec![0xa0;20]}]};let mut req=EditRequest::default();req.parameters.insert("contrast".into(),40.);req.colors.insert("grading.shadows.hue".into(),245);let out=c.edited(&req).unwrap();assert_eq!(out.one(0x1900).unwrap().unwrap(),&[168,1]);assert_eq!(out.one(0x2000).unwrap().unwrap()[8],0xa0);assert_eq!(out.one(0x2000).unwrap().unwrap()[9],245);req.parameters.insert("contrast".into(),101.);assert!(c.edited(&req).is_err());assert_eq!(c.one(0x1900).unwrap().unwrap(),&[128,1]);}
     #[test]fn malformed(){for data in [b"".as_slice(),b"NCP\0",b"NCP\0\0\0\0\x01\xff\xff\xff\xff",b"NCP\0\0\0\0\0\0"]{assert!(Container::parse(data).is_err());}}
     #[test]fn flexible(){let c=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![168,1]},Record{tag:0x1f00,payload:vec![128;28]},Record{tag:0x2000,payload:vec![128;20]}]};let v=c.inspect().unwrap();assert_eq!(v["semantic_status"],"flexible_color");assert_eq!(v["parameters"]["contrast"].as_f64(),Some(40.));assert_eq!(v["color_blender"]["red"]["hue"],0);}
 }

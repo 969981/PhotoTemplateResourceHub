@@ -90,3 +90,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 新增 workspace crate nikon-core（serde/serde_json），独立实现 big-endian TLV、严格终止符检查、原序列化、未知/重复 raw Tag 保留、语义 Tag 重复拒绝。
 - nikon-inspect inspect INPUT 输出 JSON；roundtrip INPUT OUTPUT 只创建新文件，禁止覆盖。Flexible Color 基础参数、状态、HSL、分级、备注、曲线控制点/Levels/257 项 LUT 独立解码。经典模式仅识别容器、版本和名称，不宣称移植经典语义；曲线生成、编辑、XMP 尚留在 Python。
 - scripts/check_nikon_rust_parity.py 对两份固定语料逐文件比对原始字节和已移植语义字段（不含 Python 拟合诊断、SHA-256、经典字段）。新增独立 CI job，避免将旧 Python 验收冒充 Rust 验收。
+
+## V2.3 Rust 原生参数写入与经典读取
+
+- 移植经典 NP3/NCP 字段和状态候选解析，保持 Python 的未知 base code 与原始值语义。Rust 编辑请求使用 JSON，支持名称、9 项基础参数、24 项 HSL、11 项色彩分级以及已有固定长度 UTF-8 备注；不支持经典模式写入和曲线生成。所有编辑在克隆容器上完成，错误不修改输入，CLI 只创建新文件。
+- nikon-inspect edit INPUT REQUEST.json OUTPUT。请求示例 {"name":"Portrait","parameters":{"saturation":-10},"colors":{"blender.red.hue":5},"comment":null}。
+- 全量 parity 对两个语料库独立比较全部适用字段的单字段变异与组合编辑输出，包含经典候选语义，不将不适用项算为成功。

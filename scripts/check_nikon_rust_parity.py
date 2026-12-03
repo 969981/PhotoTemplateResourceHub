@@ -7,7 +7,7 @@ from pathlib import Path
 import nikon_picture_control as n
 
 def project(info):
-    keys=("version","format","name","semantic_status","records","bytes","base_mode_hex","comment","parameters","parameter_states","color_blender","color_blender_tail_hex","color_grading")
+    keys=("version","format","name","semantic_status","records","bytes","base_mode_hex","comment","parameters","parameter_states","color_blender","color_blender_tail_hex","color_grading","classic")
     out={k:info[k] for k in keys if k in info}
     if "curve" in info:
         out["curve"]={k:info["curve"][k] for k in ("length","raw_hex","points","lut_u16_be","header_hex","point_count","levels","points_strictly_increasing") if k in info["curve"]}
@@ -16,7 +16,7 @@ def project(info):
 def main():
     p=argparse.ArgumentParser();p.add_argument("binary",type=Path);p.add_argument("root",type=Path);p.add_argument("--expected",type=int,required=True);a=p.parse_args()
     paths=[f for f in sorted(a.root.rglob("*")) if f.is_file() and ".git" not in f.relative_to(a.root).parts and (f.suffix.lower() in {".np3",".np2",".ncp"} or (not f.suffix and f.read_bytes()[:4]==n.MAGIC))]
-    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0}
+    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0}
     if len(paths)!=a.expected:raise ValueError("corpus size mismatch")
     with tempfile.TemporaryDirectory() as tmp:
         for i,f in enumerate(paths):
@@ -32,5 +32,42 @@ def main():
             counts["flexible_parity"]+=py["semantic_status"]=="flexible_color"
             counts["classic_container_parity"]+=py["semantic_status"] in {"classic_np3_candidate","legacy_ncp_candidate"}
             counts["curve_parity"]+="curve" in py;counts["comment_parity"]+="comment" in py
+            counts["classic_semantic_parity"]+="classic" in py
+            if py["semantic_status"]=="flexible_color":
+                cases=[]
+                for k,(_,scale,lo,hi) in n.FIELDS.items():
+                    if py["parameter_states"][k]!="numeric":
+                        counts["edit_fields_inapplicable"]+=1;continue
+                    target=hi if py["parameters"][k]!=hi else lo
+                    cases.append(("parameters",k,target))
+                for k,lo,hi in n.xmp_color_map().values():
+                    parts=k.split(".")
+                    if parts[0]=="blender": old=py["color_blender"][parts[1]][parts[2]]
+                    elif len(parts)==3:old=py["color_grading"][parts[1]][parts[2]]
+                    else:old=py["color_grading"][parts[1]]
+                    if not lo<=old<=hi:
+                        counts["edit_fields_inapplicable"]+=1;continue
+                    target=hi if old!=hi else lo
+                    cases.append(("colors",k,target))
+                req=Path(tmp)/"request.json";dest=Path(tmp)/"edited.NP3"
+                def check(request,expected):
+                    req.write_text(json.dumps(request,ensure_ascii=False),encoding="utf-8")
+                    subprocess.run([str(a.binary),"edit",str(f),str(req),str(dest)],check=True)
+                    if dest.read_bytes()!=expected:raise ValueError(f"{f}: edit mismatch {request}")
+                    dest.unlink()
+                batch={"parameters":{},"colors":{}}
+                for group,key,value in cases:
+                    expected=n.edit(data,changes={key:value}) if group=="parameters" else n.edit_color(data,{key:value})
+                    check({group:{key:value}},expected)
+                    batch[group][key]=value;counts["edit_fields_verified"]+=1
+                batch["name"]="Parity Edit"
+                expected=n.edit(data,name=batch["name"],changes=batch["parameters"])
+                expected=n.edit_color(expected,batch["colors"])
+                if "comment" in py:
+                    raw=n.one(n.parse(data),0x10100)
+                    if raw and len(raw)>1 and b"\0" in raw and not any(raw[raw.index(0):]):
+                        batch["comment"]="验" if len(raw)>3 else "x"
+                        expected=n.edit_comment(expected,batch["comment"])
+                check(batch,expected);counts["edit_batch_verified"]+=1
     print(json.dumps(counts,indent=2))
 if __name__=="__main__":main()

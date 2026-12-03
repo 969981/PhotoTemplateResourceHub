@@ -914,6 +914,62 @@ def export_xmp(info,bake_curve=False):
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)
 
 
+
+def classic_export(info):
+    """Conservative partial XMP, no guessed camera profile or creative enum."""
+    if info["semantic_status"] not in {"classic_np3_candidate","legacy_ncp_candidate"}:
+        raise ValueError("classic template required")
+    classic=info["classic"]; fields=classic["fields"]
+    attrs={}; losses=["base_profile_not_reproduced","classic_rendering_not_reproduced","sharpening_brightness_hue_filter_toning_not_mapped"]
+    # For the classic -3..3 scale use an explicit illustrative linear mapping.
+    # Nikon and Adobe sliders are not colorimetrically calibrated.
+    for k,a in [("contrast","Contrast2012"),("saturation","Saturation")]:
+        value=fields.get(k,{}).get("value")
+        if (k!="contrast" or "curve" not in info) and value is not None and -3<=value<=3:
+            attrs[a]=str(round(value*100/3))
+    if classic.get("base_name")=="Monochrome":
+        attrs["ConvertToGrayscale"]="True"
+    if classic.get("base_name") is None:
+        losses.append("unknown_base_code")
+    points=xmp_points(info.get("curve",{}),True)
+    if not attrs and not points:
+        return None,{"status":"unmapped","base_code":classic.get("base_code"),"losses":losses,"mapped_fields":[]}
+    x="adobe:ns:meta/"
+    for prefix,ns in [("x",x),("rdf",RDF),("crs",CRS)]: ET.register_namespace(prefix,ns)
+    root=ET.Element(f"{{{x}}}xmpmeta")
+    rdf=ET.SubElement(root,f"{{{RDF}}}RDF")
+    desc=ET.SubElement(rdf,f"{{{RDF}}}Description",{f"{{{RDF}}}about":"",f"{{{CRS}}}PresetType":"Normal",f"{{{CRS}}}UUID":uuid.uuid5(uuid.NAMESPACE_URL,"nikon-classic:"+info["sha256"]).hex.upper(),f"{{{CRS}}}HasSettings":"True"})
+    for k,v in attrs.items(): desc.set(f"{{{CRS}}}{k}",v)
+    if points:
+        seq=ET.SubElement(ET.SubElement(desc,f"{{{CRS}}}ToneCurvePV2012"),f"{{{RDF}}}Seq")
+        for a,b in points: ET.SubElement(seq,f"{{{RDF}}}li").text=f"{a}, {b}"
+        losses.append("curve_sampled_16_points")
+    name=ET.SubElement(desc,f"{{{CRS}}}Name")
+    alt=ET.SubElement(name,f"{{{RDF}}}Alt")
+    ET.SubElement(alt,f"{{{RDF}}}li",{"{http://www.w3.org/XML/1998/namespace}lang":"x-default"}).text=info["name"]+" (Nikon classic PARTIAL)"
+    xml=ET.tostring(root,encoding="utf-8",xml_declaration=True)
+    ET.fromstring(xml)
+    return xml,{"status":"partial","base_code":classic.get("base_code"),"losses":losses,"mapped_fields":sorted(list(attrs)+(["ToneCurvePV2012"] if points else []))}
+
+def audit_classic(rows,out):
+    manifest=[]; folder=out/"xmp-classic-partial"; folder.mkdir(parents=True,exist_ok=True)
+    codes=collections.defaultdict(lambda:{"count":0,"formats":collections.Counter(),"fields":collections.defaultdict(collections.Counter)})
+    for info in rows:
+        if "classic" not in info or not info["classic"].get("fields"): continue
+        xml,item=classic_export(info)
+        item.update(source=info["path"],source_sha256=info["sha256"])
+        if xml is not None:
+            fn=hashlib.sha256(info["path"].encode()).hexdigest()[:24]+".xmp"
+            (folder/fn).write_bytes(xml); item["file"]=fn
+        manifest.append(item)
+        entry=codes[str(info["classic"]["base_code"])]
+        entry["count"]+=1; entry["formats"][info["format"]]+=1
+        entry["base_name"]=info["classic"]["base_name"]
+        for k,v in info["classic"]["fields"].items():entry["fields"][k][v["state"]]+=1
+    (out/"classic-manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
+    return {"count":len(manifest),"partial":sum(m["status"]=="partial" for m in manifest),"unmapped":sum(m["status"]=="unmapped" for m in manifest),"known_base":sum(v["count"] for v in codes.values() if v["base_name"] is not None),"unknown_base":sum(v["count"] for v in codes.values() if v["base_name"] is None),"mapped_field_counts":dict(collections.Counter(k for m in manifest for k in m["mapped_fields"])),"base_evidence":codes}
+
+
 def batch_xmp(rows,out):
     folder=out/"xmp"
     folder.mkdir(parents=True,exist_ok=True)
@@ -1091,7 +1147,7 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"curve_mode_transitions":dict(mode_counts),"xmp_experimental_curve_import":dict(xmp_curve_counts),"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"gamma_study":summarize_gamma(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"classic_partial_xmp":audit_classic(rows,out),"curve_mode_transitions":dict(mode_counts),"xmp_experimental_curve_import":dict(xmp_curve_counts),"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"gamma_study":summarize_gamma(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
              "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
@@ -1134,6 +1190,7 @@ def main():
     a=sub.add_parser("audit-external");a.add_argument("root",type=Path);a.add_argument("out",type=Path);a.add_argument("--expected",type=int)
     a=sub.add_parser("add-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
     a=sub.add_parser("remove-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--restore",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
+    a=sub.add_parser("classic-xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True)
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
@@ -1153,6 +1210,12 @@ def main():
         if args.comment is not None:
             data=edit_comment(data,args.comment)
         args.out.write_bytes(data)
+    elif args.cmd=="classic-xmp":
+        if args.file.resolve()==args.out.resolve(): p.error("refusing to overwrite source")
+        xml,report=classic_export(inspect(args.file.read_bytes(),fit_curves=False))
+        print(json.dumps(report,ensure_ascii=False,indent=2))
+        if xml is None: raise SystemExit(2)
+        args.out.write_bytes(xml)
     elif args.cmd=="xmp":
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")

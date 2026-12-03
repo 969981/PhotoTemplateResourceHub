@@ -26,6 +26,19 @@ jobs:
           path: nikon-source
           persist-credentials: false
       - run: python scripts/nikon_picture_control.py audit nikon-source out/nikon --expected 282
+      - run: python -m pip install jsonschema==4.23.0
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          schema=json.loads(Path('schemas/nikon-recipe-v1.schema.json').read_text(encoding='utf-8'))
+          Draft202012Validator.check_schema(schema)
+          validator=Draft202012Validator(schema)
+          rows=json.loads(Path('out/nikon/recipes.json').read_text(encoding='utf-8'))
+          for row in rows: validator.validate(row)
+          print(f'JSON Schema validated: {len(rows)}')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: nikon-audit-summary

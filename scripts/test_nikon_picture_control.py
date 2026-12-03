@@ -233,6 +233,18 @@ class TestNikon(unittest.TestCase):
         desc.set(f"{{{n.CRS}}}Contrast2012","10")
         with self.assertRaises(ValueError):
             n.apply_xmp(data,ET.tostring(desc),strict=True,experimental_curve=True)
+    def test_classic_partial_export(self):
+        records=[(0x100,b"0310"),(0x200,b"Mono".ljust(20,b"\0")),(0x300,b"\x06\x4d"),(0x800,b"\x84\x04")]
+        info=n.inspect(n.serialize(records))
+        xml,report=n.classic_export(info)
+        self.assertEqual(report["status"],"partial")
+        self.assertIn(b'Contrast2012="33"',xml)
+        self.assertIn(b'ConvertToGrayscale="True"',xml)
+        self.assertNotIn(b"CameraProfile",xml)
+        info=n.inspect(n.serialize([(0x100,b"0310"),(0x300,b"\x08\x0f")]))
+        xml,report=n.classic_export(info)
+        self.assertIsNone(xml)
+        self.assertIn("unknown_base_code",report["losses"])
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

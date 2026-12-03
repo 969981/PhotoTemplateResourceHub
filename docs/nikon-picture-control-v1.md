@@ -78,3 +78,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - add-curve INPUT OUTPUT --points points.json --experimental；remove-curve INPUT OUTPUT --restore scalar-values.json --experimental（必须显式提供 contrast/highlights/shadows/whites/blacks，不能凭空恢复已被曲线覆盖的数值）。
 - from-xmp ... --experimental-curve 支持新增曲线及默认 levels 模板上的已有曲线修改，2..20 点；非默认 levels 暂拒绝以避免重复变换，互斥基础色调不静默写入。默认仍拒绝修改曲线。
 - 全量验证新增/移除的字节保护、恢复原标量后的往返及代表性 XMP 曲线导入。仍是实验格式，不等于 NX Studio/相机实际导入。
+
+## V2.1 经典模式保守转换与跨语言 Schema
+
+- 经典 18 个样本单独统计 base code、格式、字段状态；已知代码沿用公开 community enum，未知代码不根据配方名称猜测。参考 https://github.com/tvgenious89/nikon-pc 与 Nikon Picture Control Utility 2 帮助。
+- classic-xmp INPUT OUTPUT --approximate：独立部分转换，只映射有效 -3..3 经典对比度/饱和度（线性比例假设）、已知 Monochrome 灰度标志、原始 LUT 16 点采样。无任何映射时拒绝输出；不假造 CameraProfile，不承诺视觉一致，不纳入原有 264 个 Flexible Color 验收。全量部分转换生成 classic-manifest.json 与 xmp-classic-partial/，CI 仍只上传聚合审计。
+- schemas/nikon-recipe-v1.schema.json 定义结构化记录，CI 使用 Draft 2020-12 校验全部目录；二进制 digest 与长度由 restore_json 核验，不由 Schema 代替。schemas/nikon-fields-zh.json 提供中文参数字典，供后续 Rust/Tauri 使用。

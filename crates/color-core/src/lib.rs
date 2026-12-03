@@ -10,6 +10,11 @@ fn rgb_profile(bytes:&[u8])->Result<Profile>{
     if bytes.len()<128||bytes.len()>16*1024*1024||&bytes[16..20]!=b"RGB "||&bytes[36..40]!=b"acsp"{return Err("invalid or non-RGB ICC profile".into());}
     Ok(Profile::new_icc(bytes)?)
 }
+// Only bypass if serialized profiles agree byte-for-byte except creation time
+// and optional ICC profile ID. Never infer equivalence from a profile name.
+fn same_profile(a:&[u8],b:&[u8])->bool{
+    a.len()==b.len()&&a.len()>=128&&a[..24]==b[..24]&&a[36..84]==b[36..84]&&a[100..]==b[100..]
+}
 /// Work in native-endian u16 RGB. Alpha is copied separately and never transformed.
 pub fn normalize(image:DynamicImage,embedded:Option<&[u8]>,policy:Policy<'_>)->Result<Managed>{
     let output=Profile::new_srgb();
@@ -24,6 +29,10 @@ pub fn normalize(image:DynamicImage,embedded:Option<&[u8]>,policy:Policy<'_>)->R
     if !matches!(image,DynamicImage::ImageRgb8(_)|DynamicImage::ImageRgba8(_)|DynamicImage::ImageRgb16(_)|DynamicImage::ImageRgba16(_)){return Err("require integer RGB/RGBA input".into());}
     let mut rgba=image.into_rgba16();
     if let Some(input)=input{
+        let serialized=input.icc()?;
+        if same_profile(&serialized,&output_icc){
+            return Ok(Managed{image:DynamicImage::ImageRgba16(rgba),output_icc,source:source.into()});
+        }
         let transform:Transform<[u16;3],[u16;3]>=Transform::new(&input,PixelFormat::RGB_16,&output,PixelFormat::RGB_16,Intent::RelativeColorimetric)?;
         // Bounded working buffer: one row at a time.
         for row in rgba.rows_mut(){
@@ -60,7 +69,7 @@ mod tests{
     let a=normalize(input.clone(),None,Policy::AssumeSrgbIfMissing).unwrap();assert_eq!(a.image.as_rgba16().unwrap(),input.as_rgba16().unwrap());
     assert!(normalize(input.clone(),Some(b"invalid"),Policy::AssumeSrgbIfMissing).is_err());
     let p=Profile::new_srgb().icc().unwrap();let b=normalize(input.clone(),Some(&p),Policy::RequireEmbedded).unwrap();
-    for (a,b) in input.as_rgba16().unwrap().pixels().zip(b.image.as_rgba16().unwrap().pixels()){assert_eq!(a[3],b[3]);for c in 0..3{assert!(a[c].abs_diff(b[c])<=2);}}
+    for (a,b) in input.as_rgba16().unwrap().pixels().zip(b.image.as_rgba16().unwrap().pixels()){assert_eq!(a[3],b[3]);for c in 0..3{assert_eq!(a[c],b[c],"identical ICC must be a no-op");}}
     assert!(normalize(input,Some(&p),Policy::ExternalIfMissing(&p)).is_err());
  }
  #[test]fn output_profile_and_depth(){

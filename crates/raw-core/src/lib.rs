@@ -81,3 +81,5 @@ mod tests{
     assert!(bayer_linear(&data,4,4,&c,[4,0,0,0],[0;4],[1000;4],[1.;4]).is_err());
  }
 }
+
+pub mod develop;

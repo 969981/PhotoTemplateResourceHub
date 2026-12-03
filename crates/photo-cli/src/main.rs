@@ -8,6 +8,16 @@ fn cube(lut:&Lut,path:&Path)->Result<(),Box<dyn Error>>{
 fn main()->Result<(),Box<dyn Error>>{
  let args:Vec<String>=std::env::args().collect();let c=recipe_core::catalog()?;
  match args.get(1).map(String::as_str){
+ Some("raw-apply") if args.len()==7=>{
+   let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
+   let strength:f32=args[3].parse()?;
+   let im=raw_core::develop::develop_srgb16(Path::new(&args[4]),Path::new(&args[5]))?;
+   let managed=color_core::normalize(im,None,color_core::Policy::AssumeSrgbIfMissing)?;
+   let out=image_core::apply(managed.image,&r.parameters.generate(33)?,image_core::Options{strength,interpolation:image_core::Interpolation::Tetrahedral,parallel:true})?;
+   let file=fs::OpenOptions::new().write(true).create_new(true).open(&args[6])?;
+   let mut writer=BufWriter::new(file);color_core::write_png(&mut writer,&out,managed.output_icc)?;writer.flush()?;
+   println!("RAW developed: {}x{}; {:?}; LibRaw sRGB; {}",out.width(),out.height(),out.color(),args[6]);
+ },
  Some("raw-info") if args.len()==3=>{
    let raw=raw_core::decode(Path::new(&args[2]))?;
    println!("{}",serde_json::to_string_pretty(&raw_core::metadata(&raw)?)?);
@@ -67,6 +77,6 @@ fn main()->Result<(),Box<dyn Error>>{
      im.write_to(&mut BufWriter::new(file),image::ImageFormat::Png)?;println!("{}",dest.display());
    }
  },
- _=>return Err("usage: photo-cli raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
+ _=>return Err("usage: photo-cli raw-apply ID STRENGTH DCRAW_EMU INPUT OUTPUT.png | raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
  };Ok(())
 }

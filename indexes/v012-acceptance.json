@@ -1,0 +1,23 @@
+{
+  "revision": "6e0c138a1e770517f90a4c761c6b5d733013ba3e",
+  "hald": {
+    "run": 47001403748,
+    "status": "passed"
+  },
+  "raw": {
+    "run": 47001403757,
+    "synthetic_tests_passed": 2,
+    "real_nef": "failed",
+    "reason": "rawloader camera mode Nikon Z 6 14bit missing"
+  },
+  "icc": {
+    "run": 47001403689,
+    "tests_passed": 2,
+    "tests_failed": 1,
+    "reason": "same-profile RGB16 tolerance assertion"
+  },
+  "dependency_resolution": "repaired",
+  "validate_run": 47001403624,
+  "parity_run": 47001403640,
+  "accepted": false
+}

@@ -93,6 +93,8 @@ function showXmpReports(reviews,editable){
  if(!reviews.length){root.textContent="此模板没有 XMP 转换报告";return}
  for(const review of reviews){
   const r=review.report,head=document.createElement("p");head.textContent=review.name+" · "+r.algorithm+" · SHA256 "+review.sha256;root.append(head);
+  const caveat=document.createElement("p");caveat.textContent="仅显示 sRGB 近似映射；绝对 RAW 色温、相机配置文件及局部调整不能从成片恢复。";root.append(caveat);
+  if(r.advanced?.controls){const d=document.createElement("details"),t=document.createElement("summary"),v=document.createElement("p");t.textContent="高级映射参数值";v.textContent=Object.entries(r.advanced.controls).map(([k,x])=>k+": "+x).join("、")||"无";d.append(t,v);root.append(d);}
   for(const [label,items] of [["已近似映射",r.mapped],["未支持（不会应用）",r.unsupported],["拒绝的参数",Object.entries(r.rejected).map(([k,v])=>k+": "+v)],["元数据（不影响计算）",r.metadata]]){
    const d=document.createElement("details"),title=document.createElement("summary"),body=document.createElement("p");
    title.textContent=label+" · "+items.length;body.textContent=items.join("、")||"无";d.append(title,body);d.open=label!=="元数据（不影响计算）";root.append(d);

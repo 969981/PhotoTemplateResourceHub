@@ -95,17 +95,27 @@ pub fn inspect(xml:&str)->Result<Report,String>{
  }
  p["hsl"]=json!(bands);
  let mut advanced=advanced::Advanced::default();
- // Fixed parametric bands are used only with default split coordinates.
- // Custom splits are reported, not silently treated as default.
- let custom_splits=[("ParametricShadowSplit",25.),("ParametricMidtoneSplit",50.),("ParametricHighlightSplit",75.)].iter().any(|(k,d)|global.get(*k).is_some_and(|v|v.iter().any(|x|x.trim().parse::<f64>().ok()!=Some(*d))));
+ // Parse each scalar separately; conflicting aliases never double-apply.
  for &(key,min,max) in advanced::KEYS{
-  if custom_splits&&key.starts_with("Parametric"){if global.contains_key(key){rejected.insert(key.into(),"custom parametric split not supported".into());}continue;}
-  if let Some(v)=scalar(&global,key,min,max,&mut rejected){advanced.controls.insert(key.into(),v);mapped.insert(key.into());}
+  if let Some(v)=scalar(&global,key,min,max,&mut rejected){advanced.controls.insert(key.into(),v);mapped.insert(key.to_string());}
+ }
+ for (modern,legacy) in [("ColorGradeShadowHue","SplitToningShadowHue"),("ColorGradeShadowSat","SplitToningShadowSaturation"),("ColorGradeHighlightHue","SplitToningHighlightHue"),("ColorGradeHighlightSat","SplitToningHighlightSaturation"),("ColorGradeBalance","SplitToningBalance")]{
+  // If modern exists but is invalid, do not silently substitute legacy.
+  if global.contains_key(modern)||curves.contains_key(modern){
+   if advanced.controls.remove(legacy).is_some(){mapped.remove(legacy);rejected.insert(legacy.into(),format!("superseded by {modern}"));}
+  }
+ }
+ let split_keys=["ParametricShadowSplit","ParametricMidtoneSplit","ParametricHighlightSplit"];
+ let splits=[advanced.controls.get(split_keys[0]).copied().unwrap_or(25.),advanced.controls.get(split_keys[1]).copied().unwrap_or(50.),advanced.controls.get(split_keys[2]).copied().unwrap_or(75.)];
+ if !(splits[0]<splits[1]&&splits[1]<splits[2])||split_keys.iter().any(|k|rejected.contains_key(*k)){
+  for key in split_keys.into_iter().chain(["ParametricShadows","ParametricDarks","ParametricLights","ParametricHighlights"]){
+   if advanced.controls.remove(key).is_some(){mapped.remove(key);rejected.insert(key.into(),"invalid parametric split group".into());}
+  }
  }
  advanced.validate()?;
  let metadata:Vec<String>=observed.iter().filter(|k|matches!(k.as_str(),"Version"|"ProcessVersion"|"PresetType"|"UUID"|"Name"|"Group"|"Description"|"SortName"|"Cluster"|"HasSettings"|"HasCrop"|"SupportsAmount"|"SupportsColor"|"SupportsMonochrome")).cloned().collect();
  let unsupported=observed.iter().filter(|k|!mapped.contains(*k)&&!rejected.contains_key(*k)&&!metadata.contains(*k)).cloned().collect();
- let report=Report{algorithm:"xmp-display-approx-v2",observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,advanced,adobe_equivalence_validated:false};
+ let report=Report{algorithm:"xmp-display-approx-v3",observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,advanced,adobe_equivalence_validated:false};
  report.parameters()?;Ok(report)
 }
 #[cfg(test)]mod tests{
@@ -129,7 +139,12 @@ pub fn inspect(xml:&str)->Result<Report,String>{
   assert_eq!(r.mapped.len(),6);let lut=r.generate_lut(17).unwrap();
   assert_ne!(lut.samples(),r.parameters().unwrap().generate(17).unwrap().samples());
   assert!(lut.samples().iter().flatten().all(|x|x.is_finite()&&(0. ..=1.).contains(x)));
-  let r=inspect(&doc(r#"c:ParametricDarks="20" c:ParametricShadowSplit="17""#)).unwrap();assert!(r.rejected.contains_key("ParametricDarks"));assert!(r.mapped.is_empty());
+  let r=inspect(&doc(r#"c:ParametricDarks="20" c:ParametricShadowSplit="17""#)).unwrap();assert_eq!(r.mapped.len(),2);
+  let r=inspect(&doc(r#"c:ParametricDarks="20" c:ParametricShadowSplit="70""#)).unwrap();assert!(r.rejected.contains_key("ParametricDarks"));assert!(r.mapped.is_empty());
+ }
+ #[test]fn aliases_and_relative_white_balance(){
+  let r=inspect(&doc(r#"c:SplitToningShadowHue="40" c:ColorGradeShadowHue="220" c:ColorGradeShadowSat="60" c:Temperature="6500" c:IncrementalTemperature="25" c:RedHue="10""#)).unwrap();
+  assert!(r.rejected.contains_key("SplitToningShadowHue"));assert!(r.unsupported.contains(&"Temperature".into()));assert_eq!(r.advanced.controls["ColorGradeShadowHue"],220.);assert!(r.generate_lut(17).is_ok());
  }
  #[test]fn neutral_identity(){
   let r=inspect(&doc(r#"c:Exposure2012="0" c:Saturation="0" c:Contrast2012="0""#)).unwrap();let v=r.parameters().unwrap().transform([0.2,0.4,0.6]).unwrap();

@@ -1,0 +1,35 @@
+{
+  "revision": "85facc9caa83bc2dd4cdc90b43a187fb40935c96",
+  "xmp": {
+    "run": 47024375163,
+    "artifact": 15680172783,
+    "files": 451,
+    "converted": 451,
+    "distinct_cube_hashes": 416,
+    "observed": 126,
+    "mapped": 49,
+    "unsupported": 67,
+    "metadata": 10,
+    "rejected": 0,
+    "tests": 8
+  },
+  "parity": {
+    "run": 47024375357,
+    "values": 94642500,
+    "max_absolute_error": 0
+  },
+  "passed_runs": [
+    47024375357,
+    47024375296,
+    47024375215,
+    47024375207,
+    47024375163,
+    47024375112,
+    47024375089
+  ],
+  "desktop": {
+    "run": 47024375328,
+    "status": "in_progress_at_check"
+  },
+  "adobe_equivalence_validated": false
+}

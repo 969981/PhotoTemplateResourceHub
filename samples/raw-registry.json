@@ -7,5 +7,41 @@
     "license_declaration": "CC0-1.0 (mirror declaration; original photographer via raw.pixls.us)",
     "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
     "publication_status": "transient_test_only"
+  },
+  {
+    "id": "nikon-p1000-nrw",
+    "url": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Nikon-Coolpix-P1000.NRW",
+    "sha256": "1d9470ee083f914e51aa0be782161b432f27f87dbef551a59ec435f5dbc289dd",
+    "size_bytes": 26472704,
+    "license_declaration": "CC0-1.0 mirror declaration; original per-file evidence pending",
+    "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
+    "publication_status": "transient_test_only"
+  },
+  {
+    "id": "canon-5d4-cr2",
+    "url": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Canon-5D-Mark-IV.CR2",
+    "sha256": "02b23f9cc6dc4c99fb39aa4d1f65ac227804d06461ac1bd0f842aa2f3beb8fe4",
+    "size_bytes": 33900585,
+    "license_declaration": "CC0-1.0 mirror declaration; original per-file evidence pending",
+    "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
+    "publication_status": "transient_test_only"
+  },
+  {
+    "id": "sony-a7iii-arw",
+    "url": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Sony-a7III.ARW",
+    "sha256": "250784580ea527442c09004417bb0eead484f2bf3ee8f9121a776ac65bb50d0f",
+    "size_bytes": 25639680,
+    "license_declaration": "CC0-1.0 mirror declaration; original per-file evidence pending",
+    "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
+    "publication_status": "transient_test_only"
+  },
+  {
+    "id": "fujifilm-xt4-raf",
+    "url": "https://github.com/tellodaniel/revelraw-sample-raw-files/releases/download/v1/Fujifilm-X-T4.RAF",
+    "sha256": "871836938ffa695f4c41765ddb107c2703ce755f7f3ced7e10f9e04746f1734e",
+    "size_bytes": 26971008,
+    "license_declaration": "CC0-1.0 mirror declaration; original per-file evidence pending",
+    "evidence": "https://github.com/tellodaniel/revelraw-sample-raw-files",
+    "publication_status": "transient_test_only"
   }
 ]

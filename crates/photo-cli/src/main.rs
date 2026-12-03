@@ -8,6 +8,22 @@ fn cube(lut:&Lut,path:&Path)->Result<(),Box<dyn Error>>{
 fn main()->Result<(),Box<dyn Error>>{
  let args:Vec<String>=std::env::args().collect();let c=recipe_core::catalog()?;
  match args.get(1).map(String::as_str){
+ Some("raw-apply-options") if args.len()==13=>{
+   use raw_core::develop::{DevelopOptions,WhiteBalance};
+   let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
+   let strength:f32=args[3].parse()?;
+   if !(0. ..=1.).contains(&strength){return Err("invalid strength".into());}
+   let white_balance=match args[7].as_str(){"camera"=>WhiteBalance::Camera,"auto"=>WhiteBalance::Auto,"daylight"=>WhiteBalance::Daylight,_=>return Err("invalid white balance".into())};
+   let half_size=match args[11].as_str(){"full"=>false,"half"=>true,_=>return Err("invalid size mode".into())};
+   let interpolation=match args[12].as_str(){"trilinear"=>image_core::Interpolation::Trilinear,"tetrahedral"=>image_core::Interpolation::Tetrahedral,_=>return Err("invalid interpolation".into())};
+   let options=DevelopOptions{white_balance,brightness:args[8].parse()?,highlight:args[9].parse()?,quality:args[10].parse()?,half_size};
+   let im=raw_core::develop::develop_with_options(Path::new(&args[4]),Path::new(&args[5]),options)?;
+   let managed=color_core::normalize(im,None,color_core::Policy::AssumeSrgbIfMissing)?;
+   let out=image_core::apply(managed.image,&r.parameters.generate(33)?,image_core::Options{strength,interpolation,parallel:true})?;
+   let file=fs::OpenOptions::new().write(true).create_new(true).open(&args[6])?;
+   let mut writer=BufWriter::new(file);color_core::write_png(&mut writer,&out,managed.output_icc)?;writer.flush()?;
+   println!("RAW developed: {}x{}; {:?}; {:?}; {}",out.width(),out.height(),out.color(),options,args[6]);
+ },
  Some("raw-apply") if args.len()==7=>{
    let r=c.recipes.iter().find(|r|r.id==args[2]).ok_or("unknown recipe")?;
    let strength:f32=args[3].parse()?;
@@ -77,6 +93,6 @@ fn main()->Result<(),Box<dyn Error>>{
      im.write_to(&mut BufWriter::new(file),image::ImageFormat::Png)?;println!("{}",dest.display());
    }
  },
- _=>return Err("usage: photo-cli raw-apply ID STRENGTH DCRAW_EMU INPUT OUTPUT.png | raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
+ _=>return Err("usage: photo-cli raw-apply-options ID STRENGTH DCRAW_EMU IN OUT WB BRIGHTNESS HIGHLIGHT QUALITY full|half INTERPOLATION | raw-apply ID STRENGTH DCRAW_EMU INPUT OUTPUT.png | raw-info IN | raw-linear-stats IN | list | cube ID SIZE OUT.cube | apply ID STRENGTH OUT_DIR INPUT... | apply-native ID STRENGTH trilinear|tetrahedral OUT_DIR INPUT... | hald-cube IN OUT.cube | apply-managed ID STRENGTH trilinear|tetrahedral embedded|assume-srgb|profile:PATH OUT_DIR INPUT...".into())
  };Ok(())
 }

@@ -1,6 +1,6 @@
 # PhotoTemplateResourceHub
 
-中文摄影风格开放资源中心（V0.13 开发中） · [English](README.en.md)
+中文摄影风格开放资源中心（V0.14 开发中） · [English](README.en.md)
 
 提供稳定分类 ID、双语标签、来源登记、模板 JSON Schema 与 Rust 查询基础。当前 12 个一级分类、129 个二级分类、206 个标签、8 个候选来源。已登记 1334 个上游候选条目（5 个锁定来源），**实际模板文件 0 个**，不将索引或示例冒充实物。
 
@@ -18,6 +18,7 @@
 - [V0.10 验收](indexes/v010-acceptance.json) / [ICC 色彩管理](docs/color-v011.md)
 - [V0.11 CI记录](indexes/v011-acceptance.json) / [RAW诊断](docs/raw-v012.md)
 - [V0.12 CI记录](indexes/v012-acceptance.json) / [LibRaw 成片处理](docs/raw-v013.md)
+- [V0.13 验收](indexes/v013-acceptance.json) / [Windows与RAW配置](docs/windows-v014.md)
 - [路线图](ROADMAP.md) / [架构](docs/architecture.md)
 
 验证：`python -m pip install jsonschema`，`python scripts/validate.py`，`cargo test --workspace`。

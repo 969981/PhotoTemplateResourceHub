@@ -1,0 +1,38 @@
+name: Windows x64 native CLI build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'recipes/**'
+      - 'scripts/test_windows_cli.py'
+      - '.github/workflows/windows-cli.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow==11.3.0
+      - run: cargo test --workspace
+      - run: cargo build --release -p photo-cli
+      - run: python scripts/test_windows_cli.py target/release/photo-cli.exe
+      - name: Stage private-review build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/windows-package | Out-Null
+          Copy-Item target/release/photo-cli.exe build/windows-package/
+          Copy-Item docs/windows-v014.md build/windows-package/README.md
+          Copy-Item build/windows-smoke/report.json build/windows-package/
+          (Get-FileHash build/windows-package/photo-cli.exe -Algorithm SHA256).Hash | Set-Content build/windows-package/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photo-cli-windows-x64-review
+          path: build/windows-package/
+          if-no-files-found: error

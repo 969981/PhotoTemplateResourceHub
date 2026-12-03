@@ -1,0 +1,26 @@
+{
+  "revision": "db52f94d642b16e71aff5deda3384e05775bf72c",
+  "raw": {
+    "run": 47002211180,
+    "files": 1,
+    "renders": 2,
+    "width": 6064,
+    "height": 4040,
+    "depth": 16,
+    "icc": true
+  },
+  "icc": {
+    "run": 47002211304,
+    "tests": 3,
+    "managed_cli": "passed"
+  },
+  "parity": {
+    "run": 47002211151,
+    "luts": 99,
+    "channel_values": 31232025,
+    "max_absolute_error": 0
+  },
+  "hald_run": 47002211070,
+  "validate_run": 47002211157,
+  "all_passed": true
+}

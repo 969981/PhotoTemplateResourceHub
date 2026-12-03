@@ -57,6 +57,44 @@ def one(records, tag):
         raise ValueError(f"duplicate semantic tag {tag:#x}")
     return matches[0] if matches else None
 
+
+def restore_json(info):
+    """Restore authoritative ordered raw records, validating length and digest."""
+    if not isinstance(info,dict) or not isinstance(info.get("records"),list):
+        raise ValueError("expected a recipe object with ordered records")
+    records=[]
+    for rec in info["records"]:
+        tag=int(rec["tag"],16)
+        raw=bytes.fromhex(rec["hex"])
+        if not 0<tag<=0xffffffff or type(rec["length"]) is not int or len(raw)!=rec["length"]:
+            raise ValueError("invalid JSON record tag/length")
+        records.append((tag,raw))
+    data=serialize(records)
+    if parse(data)!=records or len(data)!=info.get("bytes") or hashlib.sha256(data).hexdigest()!=info.get("sha256"):
+        raise ValueError("JSON length or SHA-256 mismatch")
+    # Detect stale semantic edits rather than silently ignoring them.
+    decoded=inspect(data,fit_curves=False)
+    for key in ("version","format","name","base_mode_hex","semantic_status","parameters","parameter_states","color_blender","color_grading","classic","comment"):
+        if key in info and info[key]!=decoded.get(key):
+            raise ValueError("semantic JSON differs from raw records: "+key)
+    if "curve" in info:
+        if "curve" not in decoded or any(v!=decoded["curve"].get(k) for k,v in info["curve"].items() if k!="fit_candidates"):
+            raise ValueError("curve JSON differs from raw records")
+    return data
+
+def select_json_recipe(value, source_path=None):
+    if isinstance(value,dict):
+        if source_path is not None and value.get("path")!=source_path:
+            raise ValueError("recipe path mismatch")
+        return value
+    if not isinstance(value,list) or source_path is None:
+        raise ValueError("catalog JSON requires --source-path")
+    matches=[v for v in value if isinstance(v,dict) and v.get("path")==source_path]
+    if len(matches)!=1:
+        raise ValueError("source path not unique or absent")
+    return matches[0]
+
+
 def txt(data, encoding="utf-8"):
     return data.split(b"\0",1)[0].decode(encoding,errors="replace")
 
@@ -318,7 +356,7 @@ XMP_FIELDS={"contrast":"Contrast2012","highlights":"Highlights2012","shadows":"S
 CRS="http://ns.adobe.com/camera-raw-settings/1.0/"
 RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
-def generate_lut(points, levels):
+def generate_lut(points, levels, endpoint='clamp', quantization='round32767'):
     """Experimental natural spline, 257 samples; not Nikon-exact."""
     if not 2<=len(points)<=20 or any(len(p)!=2 or any(type(v) is not int or not 0<=v<=255 for v in p) for p in points):
         raise ValueError("expected 2..20 integer xy points in 0..255")
@@ -335,9 +373,20 @@ def generate_lut(points, levels):
     for i in range(len(x)-2,0,-1):
         m[i]=d[i-1]-c[i-1]*m[i+1]
     def at(v):
-        if v<=x[0]: return y[0]
-        if v>=x[-1]: return y[-1]
-        i=next(i for i in range(len(h)) if x[i+1]>=v)
+        if v<x[0]:
+            if endpoint=="clamp": return y[0]
+            i=0
+        elif v>x[-1]:
+            if endpoint=="clamp": return y[-1]
+            i=len(h)-1
+        else:
+            i=next(i for i in range(len(h)) if x[i+1]>=v)
+        if endpoint=="linear" and v<x[0]:
+            slope=(y[1]-y[0])/h[0]-h[0]*(2*m[0]+m[1])/6
+            return y[0]+slope*(v-x[0])
+        if endpoint=="linear" and v>x[-1]:
+            slope=(y[-1]-y[-2])/h[-1]+h[-1]*(m[-2]+2*m[-1])/6
+            return y[-1]+slope*(v-x[-1])
         a=(x[i+1]-v)/h[i]; b=1-a
         return a*y[i]+b*y[i+1]+((a**3-a)*m[i]+(b**3-b)*m[i+1])*h[i]**2/6
     low,high=levels["input_black"],levels["input_white"]
@@ -346,14 +395,17 @@ def generate_lut(points, levels):
     if high<=low or omax<omin or not math.isfinite(g) or g<=0:
         raise ValueError("invalid curve levels")
     clamp=lambda v:max(0,min(1,v))
+    if endpoint not in {'clamp','linear','cubic'} or quantization not in {'round32767','half_up32767','floor32768'}:
+        raise ValueError('unsupported LUT hypothesis')
     result=[]
     for i in range(257):
         v=clamp((i*255/256-low)/(high-low))**(1/g)*255
         z=(omin+(omax-omin)*clamp(at(v)/255))/255
-        result.append(round(clamp(z)*32767))
+        value=clamp(z)
+        result.append(round(value*32767) if quantization=='round32767' else math.floor(value*32767+0.5) if quantization=='half_up32767' else min(32767,math.floor(value*32768)))
     return result
 
-def edit_curve(data, points, experimental=False):
+def edit_curve(data, points, experimental=False, resize=False):
     if not experimental:
         raise ValueError("experimental curve writing requires explicit opt-in")
     records=parse(data)
@@ -367,12 +419,20 @@ def edit_curve(data, points, experimental=False):
         raise ValueError("unsupported existing control points")
     if points==info["points"]:
         return data
-    # Keep point count fixed; padding and unidentified record bytes remain untouched.
-    if len(points)!=info["point_count"]:
-        raise ValueError("point count must match template")
     lut=generate_lut(points,info["levels"])
     v=bytearray(old)
-    v[9:9+2*len(points)]=bytes(z for p in points for z in p)
+    if len(points)!=info["point_count"]:
+        if not resize:
+            raise ValueError("point count must match template unless resize is enabled")
+        # Only the documented 20-slot candidate point area may change.
+        # The unused slots must show homogeneous 00 or FF fill in this template.
+        pad=old[9+2*info["point_count"]:49]
+        if not pad or len(set(pad))!=1 or pad[0] not in (0,255):
+            raise ValueError("unverified curve point padding")
+        v[8]=len(points)
+        v[9:49]=bytes(z for p in points for z in p)+bytes([pad[0]])*(40-2*len(points))
+    else:
+        v[9:9+2*len(points)]=bytes(z for p in points for z in p)
     struct.pack_into(">257H",v,64,*lut)
     return serialize([(t,bytes(v) if t==2 else raw) for t,raw in records])
 
@@ -398,6 +458,64 @@ def verify_curve_edit(data,info):
     if after["points"]!=pts or after["lut_u16_be"]!=generate_lut(pts,after["levels"]):
         raise ValueError("curve edit readback failed")
     return True
+
+
+def verify_resize(data, info):
+    if info["semantic_status"]!="flexible_color" or "curve" not in info:
+        return None
+    cv=info["curve"]; old=one(parse(data),2); n=cv["point_count"]
+    pad=old[9+2*n:49]
+    if not pad or len(set(pad))!=1 or pad[0] not in (0,255):
+        return "unsupported_padding"
+    # Test shrinking and growing independently with original template.
+    candidates=[[[0,0],[255,255]],[[round(i*255/19),round(i*255/19)] for i in range(20)]]
+    for pts in candidates:
+        out=edit_curve(data,pts,True,True)
+        before=parse(data); after=parse(out)
+        if len(before)!=len(after):
+            raise ValueError("resize record count")
+        for (t,a),(u,b) in zip(before,after):
+            if t!=u or len(a)!=len(b) or (t!=2 and a!=b):
+                raise ValueError("resize changed unrelated data")
+            if t==2 and (a[:8]!=b[:8] or a[49:64]!=b[49:64]):
+                raise ValueError("resize modified unknown curve fields")
+        new=curve_info(one(after,2))
+        if new["points"]!=pts or new["point_count"]!=len(pts) or new["lut_u16_be"]!=generate_lut(pts,new["levels"]):
+            raise ValueError("resize readback")
+    return "verified"
+
+def classify_residual(cv, rel):
+    lut=cv["lut_u16_be"]; pts=cv["points"]; levels=cv["levels"]
+    base=generate_lut(pts,levels)
+    diffs=[abs(a-b) for a,b in zip(lut,base)]
+    scores={}
+    for endpoint in ("clamp","linear","cubic"):
+        for quant in ("round32767","half_up32767","floor32768"):
+            pred=generate_lut(pts,levels,endpoint,quant)
+            scores[endpoint+"_"+quant]=sum(abs(a-b) for a,b in zip(lut,pred))/257
+    flags=[]
+    if levels["gamma_candidate"]!=1: flags.append("nondefault_gamma")
+    if (levels["input_black"],levels["input_white"])!=(0,255): flags.append("nondefault_input")
+    if (levels["output_min"],levels["output_max"])!=(0,255): flags.append("nondefault_output")
+    if pts[0][0]!=0 or pts[-1][0]!=255: flags.append("interior_endpoints")
+    if any(a[1]>b[1] for a,b in zip(pts,pts[1:])): flags.append("nonmonotonic_points")
+    if not flags: flags=["default_levels_full_endpoints"]
+    return {"path":rel,"mae":sum(diffs)/257,"max_error":max(diffs),"exact_samples":sum(d==0 for d in diffs),"flags":flags,"candidate_mae":scores}
+
+def summarize_residuals(rows):
+    groups=collections.defaultdict(list); candidates=collections.defaultdict(list)
+    for row in rows:
+        for flag in row["flags"]:
+            groups[flag].append(row["mae"])
+        for k,v in row["candidate_mae"].items():
+            candidates[k].append(v)
+    return {"groups":{k:{"count":len(v),"mean_mae":round(sum(v)/len(v),3),"high_mae_100":sum(x>100 for x in v)} for k,v in sorted(groups.items())},
+            "candidate_mean_mae":{k:round(sum(v)/len(v),3) for k,v in sorted(candidates.items())},
+            "exact_curves":sum(r["exact_samples"]==257 for r in rows),
+            "high_mae_100":sum(r["mae"]>100 for r in rows),
+            "high_mae_500":sum(r["mae"]>500 for r in rows),
+            "top10":[{"mae":round(r["mae"],3),"max_error":r["max_error"],"flags":r["flags"]} for r in sorted(rows,key=lambda r:r["mae"],reverse=True)[:10]]}
+
 
 def verify_xmp_fields(data,info):
     """Mutate each available field independently, checking only target bytes."""
@@ -691,7 +809,7 @@ def audit(root,out,expected=None):
         if p.suffix.lower() in {".np3",".np2",".ncp"} or (not p.suffix and p.read_bytes()[:4]==MAGIC):
             paths.append(p)
     out.mkdir(parents=True,exist_ok=True)
-    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list); mutations=collections.defaultdict(collections.Counter); curve_edits=0; residuals=[]
+    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list); mutations=collections.defaultdict(collections.Counter); curve_edits=0; residuals=[]; json_verified=0; resize_counts=collections.Counter()
     for p in paths:
         rel=p.relative_to(root).as_posix()
         try:
@@ -700,13 +818,17 @@ def audit(root,out,expected=None):
             if not info["roundtrip"]:
                 raise ValueError("roundtrip mismatch")
             info["path"]=rel
+            if restore_json(json.loads(json.dumps(info)))!=data:
+                raise ValueError("JSON restore mismatch")
+            json_verified+=1
+            resize_status=verify_resize(data,info)
+            if resize_status: resize_counts[resize_status]+=1
             for field,status in verify_xmp_fields(data,info).items():
                 mutations[field][status]+=1
             if verify_curve_edit(data,info):
                 curve_edits+=1
             if "curve" in info:
-                cv=info["curve"]; predicted=generate_lut(cv["points"],cv["levels"]); diffs=[abs(a-b) for a,b in zip(cv["lut_u16_be"],predicted)]
-                residuals.append({"path":rel,"mae":sum(diffs)/257,"max_error":max(diffs),"exact_samples":sum(d==0 for d in diffs)})
+                residuals.append(classify_residual(info["curve"],rel))
             if verify_color_edit(data,info):
                 color_verified+=1
             if "comment" in info:
@@ -724,7 +846,7 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"json_restore_verified":json_verified,"curve_resize":dict(resize_counts),"curve_residual_classification":summarize_residuals(residuals),"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
              "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
@@ -762,7 +884,8 @@ def main():
     a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[]);a.add_argument("--color",action="append",default=[]);a.add_argument("--comment")
     a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True);a.add_argument("--bake-curve",action="store_true")
     a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path)
-    a=sub.add_parser("edit-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
+    a=sub.add_parser("edit-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True);a.add_argument("--resize",action="store_true")
+    a=sub.add_parser("from-json");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--source-path")
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
@@ -787,7 +910,11 @@ def main():
     elif args.cmd=="edit-curve":
         if args.out.resolve() in {args.file.resolve(),args.points.resolve()}:
             p.error("refusing to overwrite input")
-        args.out.write_bytes(edit_curve(args.file.read_bytes(),json.loads(args.points.read_text(encoding="utf-8")),args.experimental))
+        args.out.write_bytes(edit_curve(args.file.read_bytes(),json.loads(args.points.read_text(encoding="utf-8")),args.experimental,args.resize))
+    elif args.cmd=="from-json":
+        if args.file.resolve()==args.out.resolve(): p.error("refusing to overwrite input")
+        value=json.loads(args.file.read_text(encoding="utf-8"))
+        args.out.write_bytes(restore_json(select_json_recipe(value,args.source_path)))
     elif args.cmd=="from-xmp":
         if args.out.resolve() in {args.file.resolve(),args.template.resolve()} or (args.report and args.report.resolve() in {args.file.resolve(),args.template.resolve(),args.out.resolve()}):
             p.error("refusing to overwrite inputs or output with report")

@@ -53,3 +53,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - audit 对每个 Flexible Color 预设的 41 项候选 XMP 字段独立变异，核对应用报告、实际字节变化白名单及独立读回；互斥/无效字段计入 inapplicable，不算通过。
 - edit-curve INPUT.NP3 OUTPUT.NP3 --points points.json --experimental：仅已有 Flexible Color 曲线且点数不变，使用 V1.4 最佳候选算法重新生成 257 项 LUT。原始曲线头、填充、其他 Tag 完整保留。未修改曲线字节一致。尚未确认原版生成算法或实机导入，不自动将修改的 XMP 曲线写入。
 - curve-residuals.json 保存每样本 MAE、最大误差、精确采样数；审计汇总记录全量统计。CI 不发布原始或派生预设。
+
+## V1.7 JSON 无损恢复与曲线容量研究
+
+- from-json INPUT.json OUTPUT.NP3 [--source-path "目录/文件.NP3"]：按有序原始 Tag 还原，严格验证长度、SHA-256、已知语义与原始记录一致性。单条 inspect JSON 与 recipes.json 列表均支持；仅做无损恢复，语义修改需显式 edit/from-xmp，禁止静默忽略。
+- edit-curve --experimental --resize：仅已有曲线、2..20 点，原模板未使用点槽须全为 00 或 FF；仅变更计数、20 点槽、LUT，保持未知 49..63 字节。未证实填充方式的模板拒绝 resize，不自动新增或删除曲线 Tag。
+- 154 条 LUT 按 gamma、输入输出范围、端点、非单调控制点等重叠特征分类，比较常量/线性/三次端点外推和三种量化。保留 V1.6 默认算法，不根据同一样本的最小误差自动选择算法。CI 只公开聚合审计。

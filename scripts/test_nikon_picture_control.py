@@ -138,6 +138,39 @@ class TestNikon(unittest.TestCase):
             n.edit_curve(data,[[0,0],[128,140],[255,255]])
         with self.assertRaises(ValueError):
             n.edit_curve(data,[[0,0],[255,255]],True)
+    def test_json_restore(self):
+        import json
+        data=fixture()
+        info=json.loads(json.dumps(n.inspect(data)))
+        self.assertEqual(n.restore_json(info),data)
+        info["parameters"]["contrast"]=25
+        with self.assertRaises(ValueError):
+            n.restore_json(info)
+        info=n.inspect(data);info["records"][0]["length"]+=1
+        with self.assertRaises(ValueError):
+            n.restore_json(info)
+        self.assertEqual(n.select_json_recipe([dict(n.inspect(data),path="a")],"a")["path"],"a")
+    def test_resize(self):
+        import struct
+        raw=bytearray(578);raw[2:8]=bytes([0,255,0,255,1,0]);raw[8]=3;raw[9:15]=bytes([0,0,128,128,255,255]);raw[49:64]=b"\xa5"*15
+        struct.pack_into(">257H",raw,64,*[round(i*32767/256) for i in range(257)])
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        self.assertEqual(n.verify_resize(data,n.inspect(data)),"verified")
+        out=n.edit_curve(data,[[0,0],[255,255]],True,True)
+        self.assertEqual(n.curve_info(n.one(n.parse(out),2))["point_count"],2)
+        raw[20]=7
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        self.assertEqual(n.verify_resize(data,n.inspect(data)),"unsupported_padding")
+        with self.assertRaises(ValueError):
+            n.edit_curve(data,[[0,0],[255,255]],True,True)
+    def test_residual_classification(self):
+        raw=bytearray(578);raw[2:8]=bytes([0,255,0,255,1,0]);raw[8]=2;raw[9:13]=bytes([0,0,255,255])
+        import struct
+        struct.pack_into(">257H",raw,64,*[round(i*32767/256) for i in range(257)])
+        row=n.classify_residual(n.curve_info(bytes(raw)),"fixture")
+        self.assertEqual(row["exact_samples"],257)
+        self.assertEqual(len(row["candidate_mae"]),9)
+        self.assertEqual(n.summarize_residuals([row])["exact_curves"],1)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

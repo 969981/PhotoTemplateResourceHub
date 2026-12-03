@@ -1,6 +1,6 @@
 [package]
 name = "photo-studio"
-version = "0.20.0"
+version = "0.22.0"
 edition = "2021"
 [workspace]
 [build-dependencies]
@@ -19,3 +19,4 @@ raw-core = { path = "../../crates/raw-core" }
 sha2 = "0.10"
 lut-core = { path = "../../crates/lut-core" }
 rusqlite = { version = "0.32.1", features = ["bundled"] }
+xmp-core = { path = "../../crates/xmp-core" }

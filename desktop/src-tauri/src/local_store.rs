@@ -6,8 +6,9 @@ pub struct Store{db:Connection,active:Option<Arc<Local>>}
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;
-  db.execute_batch("PRAGMA busy_timeout=5000;
+  db.execute_batch("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
   CREATE TABLE IF NOT EXISTS local_lut(id TEXT PRIMARY KEY,name TEXT NOT NULL,format TEXT NOT NULL CHECK(format IN ('cube','hald')),size INTEGER NOT NULL CHECK(size BETWEEN 2 AND 65),payload BLOB NOT NULL CHECK(length(payload)<=33554432));
+  CREATE TABLE IF NOT EXISTS xmp_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,source_name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -26,6 +27,24 @@ impl Store{
   self.active=None;
   Ok(self.get(&id)?.info.clone())
  }
+ pub fn import_xmp(&mut self,p:&crate::xmp_import::Pending)->Result<LocalInfo>{
+  let data=p.cube()?;
+  let name=format!("{} · XMP近似",p.name);
+  let l=catalog::parse_local(&data,&name,"cube")?;
+  let id=l.info.id.clone();
+  let report=serde_json::to_string(&p.review()).map_err(err)?;
+  let tx=self.db.transaction().map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO xmp_origin VALUES(?1,?2,?3,?4,?5)",params![id,p.sha256,p.report.algorithm,p.name,report]).map_err(err)?;
+  tx.commit().map_err(err)?;
+  self.active=None;Ok(self.get(&id)?.info.clone())
+ }
+ pub fn xmp_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
+  let mut st=self.db.prepare("SELECT report_json FROM xmp_origin WHERE local_id=?1 ORDER BY source_sha256,algorithm LIMIT 32").map_err(err)?;
+  let rows=st.query_map(params![id],|r|r.get::<_,String>(0)).map_err(err)?;
+  let mut out=Vec::new();for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}
+  Ok(out)
+ }
  pub fn get(&mut self,id:&str)->Result<Arc<Local>>{
   if let Some(l)=&self.active{if l.info.id==id{return Ok(l.clone());}}
   let (name,format,size,data):(String,String,usize,Vec<u8>)=self.db.query_row("SELECT name,format,size,payload FROM local_lut WHERE id=?1",params![id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(err)?;
@@ -37,6 +56,18 @@ impl Store{
 #[cfg(test)]
 mod tests{
  use super::*;use image::{ImageBuffer,Rgb};
+ #[test]fn xmp_confirmation_and_persisted_report(){
+  let dir=std::env::temp_dir().join(format!("ptr-xmp-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();
+  let db=dir.join("local.sqlite");let _=std::fs::remove_file(&db);
+  let xml=br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Exposure2012="0.4" c:Temperature="6000"/></rdf:RDF>"#;
+  let p=crate::xmp_import::Pending::from_bytes("test.xmp".into(),xml).unwrap();
+  assert_eq!(p.report.mapped,vec!["Exposure2012"]);assert_eq!(p.report.unsupported,vec!["Temperature"]);
+  let id={let mut store=Store::open(&db).unwrap();let a=store.import_xmp(&p).unwrap();assert_eq!(a.size,33);assert_eq!(store.import_xmp(&p).unwrap().id,a.id);assert_eq!(store.list().unwrap().len(),1);a.id};
+  {let mut store=Store::open(&db).unwrap();let reports=store.xmp_reports(&id).unwrap();assert_eq!(reports.len(),1);assert_eq!(reports[0]["sha256"],p.sha256);assert_eq!(reports[0]["report"]["adobe_equivalence_validated"],false);let l=store.get(&id).unwrap();assert!(l.lut.sample([0.3;3]).unwrap()[0]>0.3);}
+  let unsupported=br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Temperature="6000"/></rdf:RDF>"#;
+  assert!(crate::xmp_import::Pending::from_bytes("no.xmp".into(),unsupported).unwrap().cube().is_err());
+  std::fs::remove_dir_all(dir).unwrap();
+ }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();
   let db=d.join("local.sqlite");let _=std::fs::remove_file(&db);

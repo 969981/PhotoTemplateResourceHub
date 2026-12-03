@@ -1,0 +1,27 @@
+{
+  "revision": "bf18fa81962dd1a82353e59f6230b02f9e4d9e5a",
+  "xmp": {
+    "run": 47015688300,
+    "artifact": 15676890804,
+    "files": 451,
+    "mapped_files": 451,
+    "observed_keys": 126,
+    "mapped_keys": 33,
+    "unsupported_keys": 83,
+    "rejected_keys": 0,
+    "metadata_keys": 10,
+    "tests": 4,
+    "adobe_equivalence_validated": false
+  },
+  "runs": [
+    47015688300,
+    47015688203,
+    47015688194,
+    47015688187,
+    47015688125,
+    47015688124,
+    47015688111,
+    47015688079
+  ],
+  "all_passed": true
+}

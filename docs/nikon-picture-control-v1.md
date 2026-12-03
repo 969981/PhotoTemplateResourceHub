@@ -47,3 +47,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - from-xmp INPUT.xmp TEMPLATE.NP3 OUTPUT.NP3 --strict --report report.json：反向映射基础色调、HSL、分级共最多 41 个数值字段。要求原始 Flexible Color 模板，不从空白创建 NP3；未支持 Adobe 参数逐项记录，严格模式拒绝任何未映射或互斥参数。原始未知字节保留。
 - xmp --approximate --bake-curve：将已有 257 项原始 LUT 采样为 16 个 Adobe 曲线控制点，间接保留原始 levels/Gamma 的影响；不是 Adobe 渲染一致性保证。默认仍用原控制点。改变或新增曲线的反向写入明确拒绝，直到 LUT 生成验证通过。
 - 批量审计增加原始 XMP 回写无变化、baked 曲线回写无变化、修改红色色相回写三类测试；不分发第三方衍生资源。
+
+## V1.6 字段变异与实验曲线编辑
+
+- audit 对每个 Flexible Color 预设的 41 项候选 XMP 字段独立变异，核对应用报告、实际字节变化白名单及独立读回；互斥/无效字段计入 inapplicable，不算通过。
+- edit-curve INPUT.NP3 OUTPUT.NP3 --points points.json --experimental：仅已有 Flexible Color 曲线且点数不变，使用 V1.4 最佳候选算法重新生成 257 项 LUT。原始曲线头、填充、其他 Tag 完整保留。未修改曲线字节一致。尚未确认原版生成算法或实机导入，不自动将修改的 XMP 曲线写入。
+- curve-residuals.json 保存每样本 MAE、最大误差、精确采样数；审计汇总记录全量统计。CI 不发布原始或派生预设。

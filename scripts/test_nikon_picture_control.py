@@ -122,6 +122,22 @@ class TestNikon(unittest.TestCase):
         xml=xml.replace(b"0, 10",b"0, 20")
         with self.assertRaises(ValueError):
             n.apply_xmp(data,xml,strict=True)
+    def test_all_xmp_fields(self):
+        data=fixture()
+        info=n.inspect(data)
+        result=n.verify_xmp_fields(data,info)
+        self.assertEqual(len(result),41)
+        self.assertEqual(set(result.values()),{"verified"})
+    def test_experimental_curve_edit(self):
+        import struct
+        raw=bytearray(578);raw[2:8]=bytes([0,255,0,255,1,0]);raw[8]=3;raw[9:15]=bytes([0,0,128,128,255,255])
+        struct.pack_into(">257H",raw,64,*[round(i*32767/256) for i in range(257)])
+        data=n.serialize(n.parse(fixture())+[(2,bytes(raw))])
+        self.assertTrue(n.verify_curve_edit(data,n.inspect(data)))
+        with self.assertRaises(ValueError):
+            n.edit_curve(data,[[0,0],[128,140],[255,255]])
+        with self.assertRaises(ValueError):
+            n.edit_curve(data,[[0,0],[255,255]],True)
     def test_malformed(self):
         for data in [b"",fixture()[:-1],b"NCP\0\0\0\0\1\xff\xff\xff\xff"]:
             with self.assertRaises(ValueError):

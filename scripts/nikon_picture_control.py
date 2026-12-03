@@ -180,7 +180,7 @@ def edit_comment(data, comment):
 
 def edit_color(data, changes):
     records=parse(data)
-    if inspect(data)["semantic_status"]!="flexible_color":
+    if inspect(data,fit_curves=False)["semantic_status"]!="flexible_color":
         raise ValueError("Flexible Color only")
     replacements={}
     for key,value in changes.items():
@@ -233,7 +233,7 @@ def verify_color_edit(data, before):
     return True
 
 
-def inspect(data):
+def inspect(data,fit_curves=True):
     records=parse(data)
     result={"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data),
             "records":[{"tag":f"0x{t:08x}","length":len(v),"hex":v.hex()} for t,v in records],
@@ -256,7 +256,7 @@ def inspect(data):
     comment=one(records,0x10100)
     if curve is not None:
         result["curve"]=curve_info(curve)
-        if "lut_u16_be" in result["curve"]:
+        if fit_curves and "lut_u16_be" in result["curve"]:
             result["curve"]["fit_candidates"]=curve_fit(result["curve"])
     if comment is not None:
         result["comment"]=txt(comment)
@@ -291,7 +291,7 @@ def inspect(data):
 
 def edit(data, name=None, changes=None):
     records=parse(data)
-    info=inspect(data)
+    info=inspect(data,fit_curves=False)
     replacements={}
     if info["semantic_status"]!="flexible_color":
         raise ValueError("editing supported only for Flexible Color 0310")
@@ -317,6 +317,146 @@ XMP_FIELDS={"contrast":"Contrast2012","highlights":"Highlights2012","shadows":"S
 
 CRS="http://ns.adobe.com/camera-raw-settings/1.0/"
 RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+
+def generate_lut(points, levels):
+    """Experimental natural spline, 257 samples; not Nikon-exact."""
+    if not 2<=len(points)<=20 or any(len(p)!=2 or any(type(v) is not int or not 0<=v<=255 for v in p) for p in points):
+        raise ValueError("expected 2..20 integer xy points in 0..255")
+    if any(a[0]>=b[0] for a,b in zip(points,points[1:])):
+        raise ValueError("curve x coordinates must increase")
+    x=[p[0] for p in points]; y=[p[1] for p in points]
+    h=[b-a for a,b in zip(x,x[1:])]
+    m=[0.0]*len(x); c=[]; d=[]
+    for i in range(1,len(x)-1):
+        diag=2*(h[i-1]+h[i]); rhs=6*((y[i+1]-y[i])/h[i]-(y[i]-y[i-1])/h[i-1])
+        if c:
+            diag-=h[i-1]*c[-1];rhs-=h[i-1]*d[-1]
+        c.append(h[i]/diag);d.append(rhs/diag)
+    for i in range(len(x)-2,0,-1):
+        m[i]=d[i-1]-c[i-1]*m[i+1]
+    def at(v):
+        if v<=x[0]: return y[0]
+        if v>=x[-1]: return y[-1]
+        i=next(i for i in range(len(h)) if x[i+1]>=v)
+        a=(x[i+1]-v)/h[i]; b=1-a
+        return a*y[i]+b*y[i+1]+((a**3-a)*m[i]+(b**3-b)*m[i+1])*h[i]**2/6
+    low,high=levels["input_black"],levels["input_white"]
+    omin,omax=levels["output_min"],levels["output_max"]
+    g=levels["gamma_candidate"]
+    if high<=low or omax<omin or not math.isfinite(g) or g<=0:
+        raise ValueError("invalid curve levels")
+    clamp=lambda v:max(0,min(1,v))
+    result=[]
+    for i in range(257):
+        v=clamp((i*255/256-low)/(high-low))**(1/g)*255
+        z=(omin+(omax-omin)*clamp(at(v)/255))/255
+        result.append(round(clamp(z)*32767))
+    return result
+
+def edit_curve(data, points, experimental=False):
+    if not experimental:
+        raise ValueError("experimental curve writing requires explicit opt-in")
+    records=parse(data)
+    if inspect(data)["semantic_status"]!="flexible_color":
+        raise ValueError("Flexible Color only")
+    old=one(records,2)
+    if old is None or len(old)!=578:
+        raise ValueError("existing 578-byte curve required")
+    info=curve_info(old)
+    if not info.get("points_strictly_increasing") or not 2<=info["point_count"]<=20:
+        raise ValueError("unsupported existing control points")
+    if points==info["points"]:
+        return data
+    # Keep point count fixed; padding and unidentified record bytes remain untouched.
+    if len(points)!=info["point_count"]:
+        raise ValueError("point count must match template")
+    lut=generate_lut(points,info["levels"])
+    v=bytearray(old)
+    v[9:9+2*len(points)]=bytes(z for p in points for z in p)
+    struct.pack_into(">257H",v,64,*lut)
+    return serialize([(t,bytes(v) if t==2 else raw) for t,raw in records])
+
+def verify_curve_edit(data,info):
+    if info["semantic_status"]!="flexible_color" or "curve" not in info:
+        return False
+    pts=[list(p) for p in info["curve"]["points"]]
+    if edit_curve(data,pts,True)!=data:
+        raise ValueError("curve no-op changed bytes")
+    pts[1][1]=pts[1][1]+1 if pts[1][1]<255 else 254
+    out=edit_curve(data,pts,True)
+    orig=parse(data); changed=parse(out)
+    if len(orig)!=len(changed):
+        raise ValueError("curve edit changed record count")
+    for (t,a),(u,b) in zip(orig,changed):
+        if t!=u or len(a)!=len(b):
+            raise ValueError("curve edit changed record layout")
+        if t!=2 and a!=b:
+            raise ValueError("non-curve record changed")
+        if t==2 and (a[:9]!=b[:9] or a[9+2*len(pts):64]!=b[9+2*len(pts):64]):
+            raise ValueError("curve header/padding changed")
+    after=curve_info(one(changed,2))
+    if after["points"]!=pts or after["lut_u16_be"]!=generate_lut(pts,after["levels"]):
+        raise ValueError("curve edit readback failed")
+    return True
+
+def verify_xmp_fields(data,info):
+    """Mutate each available field independently, checking only target bytes."""
+    if info["semantic_status"]!="flexible_color":
+        return {}
+    fields={a:(k,-100,100) for k,a in XMP_FIELDS.items()}
+    fields.update(xmp_color_map())
+    result={}
+    for attribute,(key,lo,hi) in fields.items():
+        parts=key.split(".")
+        if len(parts)==1:
+            old=info["parameters"].get(key)
+            tag=FIELDS[key][0]; allowed={0}
+        elif parts[0]=="blender":
+            old=info["color_blender"][parts[1]][parts[2]]
+            tag=0x1f00; allowed={CHANNELS.index(parts[1])*3+["hue","chroma","brightness"].index(parts[2])}
+        elif len(parts)==3:
+            old=info["color_grading"][parts[1]][parts[2]]
+            tag=0x2000
+            offset=TONES.index(parts[1])*4+{"hue":0,"chroma":2,"brightness":3}[parts[2]]
+            allowed={offset,offset+1} if parts[2]=="hue" else {offset}
+        else:
+            old=info["color_grading"][parts[1]]
+            tag=0x2000;allowed={16 if key=="grading.blending" else 18}
+        if old is None or not lo<=old<=hi:
+            result[attribute]="inapplicable"
+            continue
+        target=hi if old!=hi and not (key.startswith("grading.") and key.endswith(".hue") and old==0 and hi==360) else lo
+        if target==old or (key.startswith("grading.") and key.endswith(".hue") and target%360==old%360):
+            target=lo+1
+        xml=ET.Element(f"{{{RDF}}}Description",{f"{{{CRS}}}{attribute}":str(target)})
+        out,report=apply_xmp(data,ET.tostring(xml),strict=True)
+        changes={**report["applied_base"],**report["applied_color"]}
+        if changes!={key:target} or out==data:
+            raise ValueError("XMP mutation failed: "+attribute)
+        before=parse(data); after=parse(out)
+        if len(before)!=len(after):
+            raise ValueError("record count changed")
+        for (t,a),(u,b) in zip(before,after):
+            if t!=u or len(a)!=len(b) or any(i not in (allowed if t==tag else set()) for i,(v,w) in enumerate(zip(a,b)) if v!=w):
+                raise ValueError("unexpected mutation: "+attribute)
+            if t==tag==0x2000 and len(allowed)==2:
+                i=min(allowed)
+                if a[i]&0xf0!=b[i]&0xf0:
+                    raise ValueError("reserved hue bits changed")
+        # Direct independent readback from mutated byte field, not just report.
+        raw=one(after,tag)
+        if tag==0x2000 and len(allowed)==2:
+            i=min(allowed); decoded=((raw[i]&15)<<8)+raw[i+1]
+        elif len(parts)==1:
+            decoded=(raw[0]-128)/FIELDS[key][1]
+        else:
+            decoded=raw[min(allowed)]-128
+        if decoded!=target:
+            raise ValueError("XMP mutation readback failed: "+attribute)
+        result[attribute]="verified"
+    return result
+
+
 def xmp_color_map():
     result={}
     for channel in CHANNELS:
@@ -387,7 +527,7 @@ def xmp_points(curve,bake=False):
     return pts
 
 def apply_xmp(data,xml,strict=False):
-    info=inspect(data)
+    info=inspect(data,fit_curves=False)
     if info["semantic_status"]!="flexible_color":
         raise ValueError("Flexible Color template required")
     attrs,points=read_xmp(xml)
@@ -551,7 +691,7 @@ def audit(root,out,expected=None):
         if p.suffix.lower() in {".np3",".np2",".ncp"} or (not p.suffix and p.read_bytes()[:4]==MAGIC):
             paths.append(p)
     out.mkdir(parents=True,exist_ok=True)
-    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list)
+    rows=[]; errors=[]; tags=collections.Counter(); color_verified=0; comment_verified=0; comment_unsupported=0; fits=collections.defaultdict(list); mutations=collections.defaultdict(collections.Counter); curve_edits=0; residuals=[]
     for p in paths:
         rel=p.relative_to(root).as_posix()
         try:
@@ -560,6 +700,13 @@ def audit(root,out,expected=None):
             if not info["roundtrip"]:
                 raise ValueError("roundtrip mismatch")
             info["path"]=rel
+            for field,status in verify_xmp_fields(data,info).items():
+                mutations[field][status]+=1
+            if verify_curve_edit(data,info):
+                curve_edits+=1
+            if "curve" in info:
+                cv=info["curve"]; predicted=generate_lut(cv["points"],cv["levels"]); diffs=[abs(a-b) for a,b in zip(cv["lut_u16_be"],predicted)]
+                residuals.append({"path":rel,"mae":sum(diffs)/257,"max_error":max(diffs),"exact_samples":sum(d==0 for d in diffs)})
             if verify_color_edit(data,info):
                 color_verified+=1
             if "comment" in info:
@@ -577,7 +724,7 @@ def audit(root,out,expected=None):
             tags.update((rec["tag"],rec["length"]) for rec in info["records"])
         except Exception as e:
             errors.append({"path":rel,"error":str(e)})
-    summary={"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
+    summary={"xmp_field_mutations":{k:dict(v) for k,v in sorted(mutations.items())},"xmp_mutations_verified":sum(v["verified"] for v in mutations.values()),"xmp_mutations_inapplicable":sum(v["inapplicable"] for v in mutations.values()),"experimental_curve_edits":curve_edits,"curve_residuals":{"count":len(residuals),"mean_mae":round(sum(r["mae"] for r in residuals)/len(residuals),3) if residuals else None,"exact_samples":sum(r["exact_samples"] for r in residuals),"samples":257*len(residuals),"worst_mae":round(max((r["mae"] for r in residuals),default=0),3)},"xmp_batch":batch_xmp(rows,out),"color_edit_verified":color_verified,"comment_edit_verified":comment_verified,"comment_unsupported":comment_unsupported,
              "curve_fit_mean_mae":{k:{"curves":len(v),"mean_mae":round(sum(v)/len(v),3)} for k,v in sorted(fits.items())},
              "curve_header_histograms":{k:dict(collections.Counter(str(r["curve"]["levels"][k]) for r in rows if "levels" in r.get("curve",{}))) for k in ("gamma_candidate","input_black","input_white","output_min","output_max")},
              "files":len(paths),"parsed":len(rows),"roundtrip":sum(r["roundtrip"] for r in rows),
@@ -602,6 +749,7 @@ def audit(root,out,expected=None):
     with sqlite3.connect(db) as conn:
         conn.executescript("DROP TABLE IF EXISTS recipes; CREATE TABLE recipes(path TEXT PRIMARY KEY, name TEXT, format TEXT, version TEXT, sha256 TEXT, payload_json TEXT);")
         conn.executemany("INSERT INTO recipes VALUES (?,?,?,?,?,?)",[(r["path"],r["name"],r["format"],r["version"],r["sha256"],json.dumps(r,ensure_ascii=False)) for r in rows])
+    (out/"curve-residuals.json").write_text(json.dumps(residuals,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False,indent=2))
     if errors or not paths or (expected is not None and len(paths)!=expected):
         raise SystemExit(1)
@@ -614,6 +762,7 @@ def main():
     a=sub.add_parser("edit");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--name");a.add_argument("--set",action="append",default=[]);a.add_argument("--color",action="append",default=[]);a.add_argument("--comment")
     a=sub.add_parser("xmp");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--approximate",action="store_true",required=True);a.add_argument("--bake-curve",action="store_true")
     a=sub.add_parser("from-xmp");a.add_argument("file",type=Path);a.add_argument("template",type=Path);a.add_argument("out",type=Path);a.add_argument("--strict",action="store_true");a.add_argument("--report",type=Path)
+    a=sub.add_parser("edit-curve");a.add_argument("file",type=Path);a.add_argument("out",type=Path);a.add_argument("--points",type=Path,required=True);a.add_argument("--experimental",action="store_true",required=True)
     args=p.parse_args()
     if args.cmd=="audit":
         audit(args.root,args.out,args.expected)
@@ -635,6 +784,10 @@ def main():
         if args.file.resolve()==args.out.resolve():
             p.error("refusing to overwrite source")
         args.out.write_bytes(export_xmp(inspect(args.file.read_bytes()),args.bake_curve))
+    elif args.cmd=="edit-curve":
+        if args.out.resolve() in {args.file.resolve(),args.points.resolve()}:
+            p.error("refusing to overwrite input")
+        args.out.write_bytes(edit_curve(args.file.read_bytes(),json.loads(args.points.read_text(encoding="utf-8")),args.experimental))
     elif args.cmd=="from-xmp":
         if args.out.resolve() in {args.file.resolve(),args.template.resolve()} or (args.report and args.report.resolve() in {args.file.resolve(),args.template.resolve(),args.out.resolve()}):
             p.error("refusing to overwrite inputs or output with report")

@@ -71,6 +71,24 @@ fn apply_selected(im:DynamicImage,edit:&Edit,local:Option<&catalog::Local>)->Res
 }
 pub fn preview(s:&Session,edit:&Edit)->Result<String>{encode(&apply(s.preview.clone(),edit)?,&s.icc)}
 #[derive(Serialize)]
+pub struct StyleThumb{pub id:String,pub url:String,pub width:u32,pub height:u32}
+/// Small, bounded, actual renders of the current color-managed photograph.
+pub fn style_thumbnails(s:&Session,ids:&[String],strength:f32,interpolation:&str)->Result<Vec<StyleThumb>>{
+ if ids.len()>12{return Err("每批最多12款".into());}
+ let cat=recipe_core::catalog().map_err(err)?;
+ let base=if s.preview.width()>160||s.preview.height()>160{s.preview.thumbnail(160,160)}else{s.preview.clone()};
+ let mut out=Vec::with_capacity(ids.len());
+ let mut seen=std::collections::HashSet::new();
+ for id in ids{
+  if !seen.insert(id){return Err("duplicate recipe".into());}
+  let r=cat.recipes.iter().find(|r|&r.id==id).ok_or("unknown recipe")?;
+  let edit=Edit{recipe_id:id.clone(),strength,interpolation:interpolation.into()};
+  let im=image_core::apply(base.clone(),&r.parameters.generate(33)?,edit.options()?)?;
+  out.push(StyleThumb{id:id.clone(),url:encode(&im,&s.icc)?,width:im.width(),height:im.height()});
+ }
+ Ok(out)
+}
+#[derive(Serialize)]
 pub struct PreviewResult{pub url:String,pub histogram:Vec<Vec<u32>>,pub visible_pixels:u32}
 pub fn preview_stats(s:&Session,edit:&Edit)->Result<PreviewResult>{
  preview_selected(s,edit,None)
@@ -127,6 +145,11 @@ mod tests{
   assert!(export(&s,&e,&out).is_err());assert_eq!(fs::read(&out).unwrap(),bytes);assert_eq!(fs::read(&input).unwrap(),original);
   save_edit(&s,&e,&side).unwrap();assert!(save_edit(&s,&e,&side).is_err());assert_eq!(load_edit(&s,&side).unwrap(),e);
   let h=preview_stats(&s,&e).unwrap();assert_eq!(h.visible_pixels,24);for b in h.histogram{assert_eq!(b.iter().sum::<u32>(),24);}
+  let ids=vec!["japanese-campus".to_string(),"cinematic-noir".to_string()];
+  let thumbs=style_thumbnails(&s,&ids,0.7,"tetrahedral").unwrap();assert_eq!(thumbs.len(),2);assert_eq!((thumbs[0].width,thumbs[0].height),(6,4));assert_ne!(thumbs[0].url,thumbs[1].url);
+  let neutral=style_thumbnails(&s,&ids,0.,"tetrahedral").unwrap();assert_eq!(neutral[0].url,neutral[1].url);
+  assert!(style_thumbnails(&s,&vec!["japanese-campus".into();13],0.7,"tetrahedral").is_err());
+  assert!(style_thumbnails(&s,&["missing".into()],0.7,"tetrahedral").is_err());
   let other=dir.join("other.png");im.save(&other).unwrap();assert!(load_edit(&open(&other,true).unwrap(),&side).is_err());
   fs::remove_dir_all(dir).unwrap();
  }

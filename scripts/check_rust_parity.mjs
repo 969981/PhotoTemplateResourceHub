@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {generateRecipe} from '../site/recipe-core.mjs';
 const c=JSON.parse(fs.readFileSync('recipes/chinese-styles.json','utf8'));
 const exe=process.argv[2]||'target/release/recipe-parity';
-const run=spawnSync(exe,[],{maxBuffer:160*1024*1024});
+const run=spawnSync(exe,[],{maxBuffer:Math.max(160*1024*1024,c.recipes.length*(17**3+33**3+65**3)*12+1024*1024)});
 if(run.status!==0||run.error)throw Error(String(run.error||run.stderr));
 let at=0,max=0,values=0,records=0;const results=[];
 for(const r of c.recipes)for(const n of [17,33,65]){

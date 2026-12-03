@@ -89,7 +89,7 @@ pub fn catalog()->Result<Catalog,serde_json::Error>{serde_json::from_str(include
 #[cfg(test)]
 mod tests{
  use super::*;
- #[test]fn all_recipes(){let c=catalog().unwrap();assert_eq!(c.recipes.len(),33);for r in c.recipes{let l=r.parameters.generate(17).unwrap();assert_eq!(l.samples().len(),4913);assert!(l.samples().iter().flatten().all(|&x|(0. ..=1.).contains(&x)));}}
+ #[test]fn all_recipes(){let c=catalog().unwrap();assert_eq!(c.recipes.len(),60);for r in c.recipes{let l=r.parameters.generate(17).unwrap();assert_eq!(l.samples().len(),4913);assert!(l.samples().iter().flatten().all(|&x|(0. ..=1.).contains(&x)));}}
  #[test]fn hsl_roundtrip(){for p in [[1.,0.,0.],[0.1,0.5,0.8],[0.3;3]]{let q=hsl_to_rgb(rgb_to_hsl(p));for i in 0..3{assert!((q[i]-p[i]).abs()<1e-12);}}}
  #[test]fn invalid(){let mut p=catalog().unwrap().recipes[0].parameters.clone();p.skin_protection=2.;assert!(p.generate(33).is_err());p.skin_protection=0.;assert!(p.transform([f64::NAN,0.,0.]).is_err());assert!(p.generate(32).is_err());}
 }

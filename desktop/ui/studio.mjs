@@ -1,14 +1,15 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer;
+let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0;
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"))}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"))}
+function filteredRecipes(){const q=$("search").value.trim().toLowerCase();return recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
- for(const r of recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))){
+ for(const r of filteredRecipes()){
   const row=document.createElement("div");row.className="recipe"+(r.id===selected?" active":"");
   const b=document.createElement("button");b.textContent=r.name_zh;b.onclick=()=>{selected=r.id;list();schedule()};
   const s=document.createElement("button");s.className="star";s.textContent=favorites.has(r.id)?"★":"☆";s.title="收藏";s.onclick=()=>{if(favorites.has(r.id))favorites.delete(r.id);else favorites.add(r.id);try{localStorage.setItem("favorites",JSON.stringify([...favorites]))}catch{}list()};
@@ -20,12 +21,13 @@ async function render(id){
  if(!session||busy)return;
  try{const result=await invoke("render_preview",{edit:edit()});if(id===request){$("after").src=result.url;histogram(result);status("预览已更新 · 原图未修改")}}catch(e){if(id===request)status(String(e))}
 }
+function clearThumbs(){++thumbGeneration;thumbPage=0;$("thumbGrid").replaceChildren();$("thumbPrev").disabled=true;$("thumbNext").disabled=true}
 function schedule(){clearTimeout(timer);const id=++request;$("value").value=$("strength").value+"%";timer=setTimeout(()=>render(id),120)}
 async function exclusive(fn){if(busy)return;busy=true;++request;clearTimeout(timer);controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls();if(session)schedule()}}
-$("open").onclick=()=>exclusive(async()=>{status("请选择照片…");const result=await invoke("open_photo",{assumeSrgb:$("assume").checked});if(!result){status("已取消导入");return}session=true;$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("照片已导入")});
+$("open").onclick=()=>exclusive(async()=>{status("请选择照片…");const result=await invoke("open_photo",{assumeSrgb:$("assume").checked});if(!result){status("已取消导入");return}session=true;clearThumbs();$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("照片已导入")});
 $("save").onclick=()=>exclusive(async()=>{status("请选择新文件路径…");const ok=await invoke("export_photo",{edit:edit()});status(ok?"16位 PNG 已导出":"已取消导出")});
 $("sidecar").onclick=()=>exclusive(async()=>{const ok=await invoke("export_edit",{edit:edit()});status(ok?"编辑参数已保存":"已取消保存")});
-$("search").oninput=list;$("favorites").onchange=list;$("strength").oninput=schedule;$("interpolation").onchange=schedule;$("reset").onclick=()=>{$("strength").value=70;schedule()};
+$("search").oninput=()=>{clearThumbs();list()};$("favorites").onchange=()=>{clearThumbs();list()};$("strength").oninput=()=>{clearThumbs();schedule()};$("interpolation").onchange=()=>{clearThumbs();schedule()};$("reset").onclick=()=>{$("strength").value=70;clearThumbs();schedule()};
 try{recipes=await invoke("list_recipes");list();controls()}catch(e){status("启动失败："+String(e))}
 
 function histogram(result){
@@ -36,8 +38,8 @@ function histogram(result){
  ctx.lineTo(c.width,c.height);ctx.closePath();ctx.fill();}
  ctx.globalCompositeOperation="source-over";
 }
-$("openRaw").onclick=()=>exclusive(async()=>{status("选择 RAW 和可信 LibRaw EXE…");const result=await invoke("open_raw_photo",{options:{white_balance:$("wb").value,brightness:Number($("brightness").value),highlight:Number($("highlight").value),quality:3,half_size:$("half").checked}});if(!result){status("取消");return}session=true;$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("RAW 已导入")});
-$("loadSidecar").onclick=()=>exclusive(async()=>{const e=await invoke("import_edit");if(!e){status("取消");return}selected=e.recipe_id;$("strength").value=e.strength*100;$("interpolation").value=e.interpolation;list();status("编辑参数已恢复")});
+$("openRaw").onclick=()=>exclusive(async()=>{status("选择 RAW 和可信 LibRaw EXE…");const result=await invoke("open_raw_photo",{options:{white_balance:$("wb").value,brightness:Number($("brightness").value),highlight:Number($("highlight").value),quality:3,half_size:$("half").checked}});if(!result){status("取消");return}session=true;clearThumbs();$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("RAW 已导入")});
+$("loadSidecar").onclick=()=>exclusive(async()=>{const e=await invoke("import_edit");if(!e){status("取消");return}selected=e.recipe_id;$("strength").value=e.strength*100;$("interpolation").value=e.interpolation;clearThumbs();list();status("编辑参数已恢复")});
 
 async function refreshLocal(){
  localCubes=await invoke("list_local");$("localCube").replaceChildren();
@@ -63,3 +65,23 @@ async function queryCatalog(reset=false){
 $("catalogQuery").oninput=()=>queryCatalog(true);$("catalogSource").onchange=()=>queryCatalog(true);$("catalogCategory").onchange=()=>queryCatalog(true);
 $("catalogMore").onclick=()=>{catalogOffset+=60;queryCatalog()};$("catalogPrev").onclick=()=>{catalogOffset=Math.max(0,catalogOffset-60);queryCatalog()};
 try{for(const c of await invoke("list_categories")){const o=document.createElement("option");o.value=c.id;o.textContent=c.name_zh;$("catalogCategory").append(o)}await queryCatalog()}catch(e){$("catalogCount").textContent=String(e)}
+
+async function showThumbnails(){
+ if(!session||busy)return;
+ const rows=filteredRecipes(),page=thumbPage,group=rows.slice(page*12,page*12+12);
+ if(!group.length){$("thumbGrid").textContent="无匹配配方";return}
+ const generation=++thumbGeneration;
+ $("thumbs").disabled=true;$("thumbPrev").disabled=true;$("thumbNext").disabled=true;
+ $("thumbGrid").textContent="计算实际照片效果…";
+ try{
+  const result=await invoke("render_style_thumbnails",{ids:group.map(r=>r.id),strength:Number($("strength").value)/100,interpolation:$("interpolation").value});
+  if(generation!==thumbGeneration)return;
+  $("thumbGrid").replaceChildren();
+  for(const t of result){const b=document.createElement("button"),im=document.createElement("img"),label=document.createElement("span");
+   im.src=t.url;im.alt="";label.textContent=group.find(r=>r.id===t.id)?.name_zh||t.id;
+   b.append(im,label);b.onclick=()=>{if(busy)return;selected=t.id;list();schedule()};$("thumbGrid").append(b)}
+  $("thumbPrev").disabled=page===0;$("thumbNext").disabled=(page+1)*12>=rows.length;
+ }catch(e){if(generation===thumbGeneration)$("thumbGrid").textContent=String(e)}
+ finally{controls()}
+}
+$("thumbs").onclick=()=>{thumbPage=0;showThumbnails()};$("thumbPrev").onclick=()=>{thumbPage=Math.max(0,thumbPage-1);showThumbnails()};$("thumbNext").onclick=()=>{thumbPage++;showThumbnails()};

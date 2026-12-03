@@ -60,6 +60,10 @@ async fn import_edit(state:State<'_,AppState>)->core::Result<Option<Edit>>{
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
+async fn render_style_thumbnails(state:State<'_,AppState>,ids:Vec<String>,strength:f32,interpolation:String)->core::Result<Vec<core::StyleThumb>>{
+ let s=state.current()?;tauri::async_runtime::spawn_blocking(move||core::style_thumbnails(&s,&ids,strength,&interpolation)).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
 async fn render_preview(state:State<'_,AppState>,local:State<'_,LocalState>,edit:Edit)->core::Result<PreviewResult>{
  let s=state.current()?;let l=local.selected(&edit)?;tauri::async_runtime::spawn_blocking(move||core::preview_selected(&s,&edit,l.as_deref())).await.map_err(|e|e.to_string())?
 }
@@ -83,4 +87,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,list_local,list_recipes,open_photo,open_raw_photo,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![list_categories,search_catalog,import_cube,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

@@ -1327,6 +1327,1173 @@
       "authoring_status": "project_authored_experimental",
       "license_status": "repository_license_pending",
       "derived_from_project_recipe": "commercial-food"
+    },
+    {
+      "id": "japanese-campus",
+      "name_zh": "日系校园",
+      "name_en": "Japanese Campus",
+      "category": "japanese.campus",
+      "parameters": {
+        "exposure": 0.16,
+        "contrast": 0.87,
+        "saturation": 0.91,
+        "lift": 0.027,
+        "gain": [
+          1.01,
+          1.04,
+          1.06
+        ],
+        "shadows": [
+          0.006,
+          0.013,
+          0.018
+        ],
+        "highlights": [
+          0.01,
+          0.016,
+          0.022
+        ],
+        "skin_protection": 0.55,
+        "hsl": [
+          {
+            "center": 115,
+            "width": 55,
+            "hue": -8,
+            "saturation": -0.14,
+            "lightness": 0.04
+          },
+          {
+            "center": 215,
+            "width": 40,
+            "hue": -8,
+            "saturation": -0.1,
+            "lightness": 0.04
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-blue",
+      "name_zh": "日系青蓝",
+      "name_en": "Japanese Blue",
+      "category": "japanese.blue",
+      "parameters": {
+        "exposure": 0.1,
+        "contrast": 0.92,
+        "saturation": 0.83,
+        "lift": 0.035,
+        "gain": [
+          0.96,
+          1.02,
+          1.07
+        ],
+        "shadows": [
+          0,
+          0.018,
+          0.032
+        ],
+        "highlights": [
+          0.006,
+          0.02,
+          0.035
+        ],
+        "skin_protection": 0.6,
+        "hsl": [
+          {
+            "center": 205,
+            "width": 50,
+            "hue": -10,
+            "saturation": 0.12,
+            "lightness": 0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-pastel",
+      "name_zh": "日系马卡龙",
+      "name_en": "Japanese Pastel",
+      "category": "japanese.pastel",
+      "parameters": {
+        "exposure": 0.22,
+        "contrast": 0.75,
+        "saturation": 0.7,
+        "lift": 0.055,
+        "gain": [
+          1.03,
+          1.02,
+          1.04
+        ],
+        "shadows": [
+          0.02,
+          0.02,
+          0.025
+        ],
+        "highlights": [
+          0.02,
+          0.015,
+          0.03
+        ],
+        "skin_protection": 0.5,
+        "hsl": [
+          {
+            "center": 320,
+            "width": 50,
+            "hue": 5,
+            "saturation": -0.12,
+            "lightness": 0.08
+          },
+          {
+            "center": 100,
+            "width": 55,
+            "hue": -8,
+            "saturation": -0.22,
+            "lightness": 0.06
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "japanese-nostalgia",
+      "name_zh": "日系怀旧",
+      "name_en": "Japanese Nostalgia",
+      "category": "japanese.nostalgia",
+      "parameters": {
+        "exposure": -0.08,
+        "contrast": 0.93,
+        "saturation": 0.76,
+        "lift": 0.045,
+        "gain": [
+          1.045,
+          1.01,
+          0.94
+        ],
+        "shadows": [
+          0.017,
+          0.012,
+          -0.005
+        ],
+        "highlights": [
+          0.026,
+          0.014,
+          -0.016
+        ],
+        "skin_protection": 0.45,
+        "hsl": [
+          {
+            "center": 110,
+            "width": 55,
+            "hue": -12,
+            "saturation": -0.22,
+            "lightness": 0.015
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-cool",
+      "name_zh": "韩系冷白",
+      "name_en": "Korean Cool White",
+      "category": "korean.cool",
+      "parameters": {
+        "exposure": 0.19,
+        "contrast": 0.83,
+        "saturation": 0.71,
+        "lift": 0.035,
+        "gain": [
+          0.99,
+          1.025,
+          1.075
+        ],
+        "shadows": [
+          0.008,
+          0.015,
+          0.025
+        ],
+        "highlights": [
+          0.015,
+          0.023,
+          0.036
+        ],
+        "skin_protection": 0.68,
+        "hsl": [
+          {
+            "center": 35,
+            "width": 40,
+            "hue": 0,
+            "saturation": -0.2,
+            "lightness": 0.055
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-editorial",
+      "name_zh": "韩系杂志灰",
+      "name_en": "Korean Editorial",
+      "category": "korean.editorial",
+      "parameters": {
+        "exposure": -0.06,
+        "contrast": 1.13,
+        "saturation": 0.68,
+        "lift": 0.018,
+        "gain": [
+          1.015,
+          1,
+          0.98
+        ],
+        "shadows": [
+          0.008,
+          0.012,
+          0.017
+        ],
+        "highlights": [
+          0.015,
+          0.01,
+          0.005
+        ],
+        "skin_protection": 0.5,
+        "hsl": [
+          {
+            "center": 100,
+            "width": 60,
+            "hue": 0,
+            "saturation": -0.35,
+            "lightness": -0.015
+          },
+          {
+            "center": 215,
+            "width": 55,
+            "hue": 0,
+            "saturation": -0.25,
+            "lightness": 0
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "korean-wedding",
+      "name_zh": "韩式婚纱柔光",
+      "name_en": "Korean Wedding Soft",
+      "category": "korean.wedding",
+      "parameters": {
+        "exposure": 0.23,
+        "contrast": 0.79,
+        "saturation": 0.77,
+        "lift": 0.035,
+        "gain": [
+          1.04,
+          1.015,
+          0.99
+        ],
+        "shadows": [
+          0.017,
+          0.016,
+          0.018
+        ],
+        "highlights": [
+          0.025,
+          0.025,
+          0.02
+        ],
+        "skin_protection": 0.74,
+        "hsl": [
+          {
+            "center": 40,
+            "width": 45,
+            "hue": -3,
+            "saturation": -0.12,
+            "lightness": 0.05
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-showa",
+      "name_zh": "昭和怀旧",
+      "name_en": "Showa Nostalgia",
+      "category": "vintage.showa",
+      "parameters": {
+        "exposure": -0.12,
+        "contrast": 1.02,
+        "saturation": 0.84,
+        "lift": 0.055,
+        "gain": [
+          1.07,
+          1.025,
+          0.91
+        ],
+        "shadows": [
+          0.018,
+          0.007,
+          -0.017
+        ],
+        "highlights": [
+          0.033,
+          0.013,
+          -0.019
+        ],
+        "skin_protection": 0.33,
+        "hsl": [
+          {
+            "center": 125,
+            "width": 60,
+            "hue": -18,
+            "saturation": -0.25,
+            "lightness": -0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-american",
+      "name_zh": "美式复古街拍",
+      "name_en": "American Retro",
+      "category": "vintage.american",
+      "parameters": {
+        "exposure": -0.1,
+        "contrast": 1.19,
+        "saturation": 0.9,
+        "lift": 0.016,
+        "gain": [
+          1.055,
+          1.015,
+          0.96
+        ],
+        "shadows": [
+          -0.012,
+          0.012,
+          0.025
+        ],
+        "highlights": [
+          0.04,
+          0.01,
+          -0.018
+        ],
+        "skin_protection": 0.35,
+        "hsl": [
+          {
+            "center": 0,
+            "width": 35,
+            "hue": 5,
+            "saturation": 0.12,
+            "lightness": -0.015
+          },
+          {
+            "center": 220,
+            "width": 45,
+            "hue": -9,
+            "saturation": 0.13,
+            "lightness": -0.02
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-coffee",
+      "name_zh": "咖啡棕复古",
+      "name_en": "Coffee Brown",
+      "category": "vintage.coffee",
+      "parameters": {
+        "exposure": -0.13,
+        "contrast": 0.86,
+        "saturation": 0.63,
+        "lift": 0.055,
+        "gain": [
+          1.075,
+          1.015,
+          0.885
+        ],
+        "shadows": [
+          0.024,
+          0.012,
+          -0.019
+        ],
+        "highlights": [
+          0.035,
+          0.014,
+          -0.028
+        ],
+        "skin_protection": 0.4,
+        "hsl": [
+          {
+            "center": 105,
+            "width": 70,
+            "hue": -16,
+            "saturation": -0.38,
+            "lightness": -0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "vintage-y2k",
+      "name_zh": "千禧甜酷",
+      "name_en": "Y2K Pop",
+      "category": "vintage.y2k",
+      "parameters": {
+        "exposure": 0.05,
+        "contrast": 1.15,
+        "saturation": 1.23,
+        "lift": 0.018,
+        "gain": [
+          1.045,
+          0.99,
+          1.045
+        ],
+        "shadows": [
+          0.016,
+          -0.004,
+          0.02
+        ],
+        "highlights": [
+          0.025,
+          0.008,
+          0.04
+        ],
+        "skin_protection": 0.34,
+        "hsl": [
+          {
+            "center": 310,
+            "width": 55,
+            "hue": 8,
+            "saturation": 0.2,
+            "lightness": 0.01
+          },
+          {
+            "center": 185,
+            "width": 45,
+            "hue": 6,
+            "saturation": 0.12,
+            "lightness": 0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-neon",
+      "name_zh": "霓虹夜色",
+      "name_en": "Neon Night",
+      "category": "cinematic.neon",
+      "parameters": {
+        "exposure": -0.13,
+        "contrast": 1.23,
+        "saturation": 1.13,
+        "lift": 0.008,
+        "gain": [
+          1.015,
+          0.96,
+          1.08
+        ],
+        "shadows": [
+          0.004,
+          0.01,
+          0.035
+        ],
+        "highlights": [
+          0.028,
+          -0.005,
+          0.026
+        ],
+        "skin_protection": 0.3,
+        "hsl": [
+          {
+            "center": 285,
+            "width": 60,
+            "hue": 12,
+            "saturation": 0.28,
+            "lightness": -0.015
+          },
+          {
+            "center": 190,
+            "width": 45,
+            "hue": -12,
+            "saturation": 0.23,
+            "lightness": 0.02
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-amber",
+      "name_zh": "琥珀电影",
+      "name_en": "Amber Cinema",
+      "category": "cinematic.amber",
+      "parameters": {
+        "exposure": -0.08,
+        "contrast": 1.08,
+        "saturation": 0.83,
+        "lift": 0.028,
+        "gain": [
+          1.07,
+          1.015,
+          0.9
+        ],
+        "shadows": [
+          0.008,
+          0.014,
+          0.012
+        ],
+        "highlights": [
+          0.046,
+          0.018,
+          -0.028
+        ],
+        "skin_protection": 0.42,
+        "hsl": [
+          {
+            "center": 45,
+            "width": 42,
+            "hue": -6,
+            "saturation": 0.15,
+            "lightness": 0.01
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-noir",
+      "name_zh": "电影黑白硬调",
+      "name_en": "Cinema Noir",
+      "category": "cinematic.noir",
+      "parameters": {
+        "exposure": -0.19,
+        "contrast": 1.37,
+        "saturation": 0,
+        "lift": 0.004,
+        "gain": [
+          1,
+          1,
+          1
+        ],
+        "shadows": [
+          0,
+          0,
+          0
+        ],
+        "highlights": [
+          0,
+          0,
+          0
+        ],
+        "skin_protection": 0,
+        "hsl": []
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "cinematic-bleach",
+      "name_zh": "漂白电影",
+      "name_en": "Bleach Cinema",
+      "category": "cinematic.bleach",
+      "parameters": {
+        "exposure": -0.07,
+        "contrast": 1.32,
+        "saturation": 0.42,
+        "lift": 0.014,
+        "gain": [
+          1.02,
+          1.015,
+          1.015
+        ],
+        "shadows": [
+          -0.01,
+          0,
+          0.008
+        ],
+        "highlights": [
+          0.014,
+          0.02,
+          0.018
+        ],
+        "skin_protection": 0.28,
+        "hsl": []
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-spring",
+      "name_zh": "春日嫩绿",
+      "name_en": "Spring Greens",
+      "category": "seasonal.spring",
+      "parameters": {
+        "exposure": 0.16,
+        "contrast": 0.88,
+        "saturation": 1.04,
+        "lift": 0.018,
+        "gain": [
+          1.015,
+          1.04,
+          1.01
+        ],
+        "shadows": [
+          0.005,
+          0.015,
+          0.007
+        ],
+        "highlights": [
+          0.014,
+          0.023,
+          0.008
+        ],
+        "skin_protection": 0.56,
+        "hsl": [
+          {
+            "center": 105,
+            "width": 65,
+            "hue": -7,
+            "saturation": 0.18,
+            "lightness": 0.05
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-autumn",
+      "name_zh": "秋日暖棕",
+      "name_en": "Autumn Brown",
+      "category": "seasonal.autumn",
+      "parameters": {
+        "exposure": -0.04,
+        "contrast": 1.02,
+        "saturation": 0.88,
+        "lift": 0.035,
+        "gain": [
+          1.07,
+          1.015,
+          0.91
+        ],
+        "shadows": [
+          0.018,
+          0.012,
+          -0.012
+        ],
+        "highlights": [
+          0.039,
+          0.018,
+          -0.024
+        ],
+        "skin_protection": 0.48,
+        "hsl": [
+          {
+            "center": 70,
+            "width": 55,
+            "hue": -18,
+            "saturation": 0.13,
+            "lightness": -0.025
+          },
+          {
+            "center": 125,
+            "width": 55,
+            "hue": -22,
+            "saturation": -0.3,
+            "lightness": -0.03
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-ginkgo-soft",
+      "name_zh": "银杏柔金人像",
+      "name_en": "Ginkgo Soft Gold",
+      "category": "seasonal.ginkgo",
+      "parameters": {
+        "exposure": 0.15,
+        "contrast": 0.83,
+        "saturation": 0.91,
+        "lift": 0.04,
+        "gain": [
+          1.055,
+          1.035,
+          0.945
+        ],
+        "shadows": [
+          0.018,
+          0.017,
+          0.005
+        ],
+        "highlights": [
+          0.039,
+          0.027,
+          -0.005
+        ],
+        "skin_protection": 0.78,
+        "hsl": [
+          {
+            "center": 55,
+            "width": 36,
+            "hue": -6,
+            "saturation": 0.16,
+            "lightness": 0.045
+          },
+          {
+            "center": 120,
+            "width": 45,
+            "hue": -15,
+            "saturation": -0.25,
+            "lightness": 0.015
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "seasonal-maple-deep",
+      "name_zh": "红枫浓郁",
+      "name_en": "Maple Deep Red",
+      "category": "seasonal.maple",
+      "parameters": {
+        "exposure": -0.12,
+        "contrast": 1.16,
+        "saturation": 1.1,
+        "lift": 0.018,
+        "gain": [
+          1.065,
+          0.99,
+          0.96
+        ],
+        "shadows": [
+          0.014,
+          0.006,
+          0.004
+        ],
+        "highlights": [
+          0.035,
+          0.008,
+          -0.01
+        ],
+        "skin_protection": 0.54,
+        "hsl": [
+          {
+            "center": 12,
+            "width": 38,
+            "hue": -6,
+            "saturation": 0.26,
+            "lightness": -0.035
+          },
+          {
+            "center": 85,
+            "width": 40,
+            "hue": -16,
+            "saturation": -0.16,
+            "lightness": 0
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "festival-christmas-cool",
+      "name_zh": "圣诞冷暖灯光",
+      "name_en": "Christmas Cool Warm",
+      "category": "festival.christmas",
+      "parameters": {
+        "exposure": -0.05,
+        "contrast": 1.12,
+        "saturation": 0.97,
+        "lift": 0.018,
+        "gain": [
+          1.035,
+          1.01,
+          1.025
+        ],
+        "shadows": [
+          0,
+          0.012,
+          0.036
+        ],
+        "highlights": [
+          0.045,
+          0.022,
+          -0.014
+        ],
+        "skin_protection": 0.63,
+        "hsl": [
+          {
+            "center": 5,
+            "width": 40,
+            "hue": -2,
+            "saturation": 0.16,
+            "lightness": 0.02
+          },
+          {
+            "center": 125,
+            "width": 55,
+            "hue": 8,
+            "saturation": -0.12,
+            "lightness": -0.025
+          },
+          {
+            "center": 48,
+            "width": 30,
+            "hue": -5,
+            "saturation": 0.18,
+            "lightness": 0.035
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "festival-lantern",
+      "name_zh": "元宵灯会",
+      "name_en": "Lantern Festival",
+      "category": "festival.lantern",
+      "parameters": {
+        "exposure": -0.1,
+        "contrast": 1.13,
+        "saturation": 1.06,
+        "lift": 0.015,
+        "gain": [
+          1.065,
+          1.005,
+          0.965
+        ],
+        "shadows": [
+          0.016,
+          0.005,
+          0.018
+        ],
+        "highlights": [
+          0.046,
+          0.016,
+          -0.005
+        ],
+        "skin_protection": 0.35,
+        "hsl": [
+          {
+            "center": 0,
+            "width": 45,
+            "hue": 5,
+            "saturation": 0.16,
+            "lightness": -0.015
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "chinese-hanfu",
+      "name_zh": "汉服古典柔色",
+      "name_en": "Hanfu Classical",
+      "category": "chinese.hanfu",
+      "parameters": {
+        "exposure": 0.09,
+        "contrast": 0.86,
+        "saturation": 0.79,
+        "lift": 0.046,
+        "gain": [
+          1.035,
+          1.015,
+          0.98
+        ],
+        "shadows": [
+          0.016,
+          0.014,
+          0.014
+        ],
+        "highlights": [
+          0.025,
+          0.019,
+          0.012
+        ],
+        "skin_protection": 0.72,
+        "hsl": [
+          {
+            "center": 120,
+            "width": 55,
+            "hue": -12,
+            "saturation": -0.28,
+            "lightness": 0.02
+          },
+          {
+            "center": 5,
+            "width": 35,
+            "hue": 4,
+            "saturation": -0.08,
+            "lightness": 0.01
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "chinese-republic",
+      "name_zh": "民国旧影",
+      "name_en": "Republic Era",
+      "category": "chinese.republic",
+      "parameters": {
+        "exposure": -0.14,
+        "contrast": 0.98,
+        "saturation": 0.55,
+        "lift": 0.065,
+        "gain": [
+          1.06,
+          1.015,
+          0.9
+        ],
+        "shadows": [
+          0.022,
+          0.014,
+          -0.008
+        ],
+        "highlights": [
+          0.029,
+          0.015,
+          -0.022
+        ],
+        "skin_protection": 0.36,
+        "hsl": []
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "landscape-blue-hour",
+      "name_zh": "蓝调时刻",
+      "name_en": "Blue Hour",
+      "category": "landscape.blue_hour",
+      "parameters": {
+        "exposure": -0.15,
+        "contrast": 1.14,
+        "saturation": 0.96,
+        "lift": 0.012,
+        "gain": [
+          0.96,
+          1.01,
+          1.08
+        ],
+        "shadows": [
+          -0.005,
+          0.014,
+          0.04
+        ],
+        "highlights": [
+          0.005,
+          0.015,
+          0.034
+        ],
+        "skin_protection": 0,
+        "hsl": [
+          {
+            "center": 215,
+            "width": 55,
+            "hue": -7,
+            "saturation": 0.2,
+            "lightness": -0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "landscape-sunset",
+      "name_zh": "日落余晖",
+      "name_en": "Sunset Afterglow",
+      "category": "landscape.sunset",
+      "parameters": {
+        "exposure": -0.06,
+        "contrast": 1.08,
+        "saturation": 1.1,
+        "lift": 0.02,
+        "gain": [
+          1.075,
+          1.02,
+          0.93
+        ],
+        "shadows": [
+          0.009,
+          0.008,
+          0.013
+        ],
+        "highlights": [
+          0.045,
+          0.027,
+          -0.016
+        ],
+        "skin_protection": 0,
+        "hsl": [
+          {
+            "center": 34,
+            "width": 45,
+            "hue": -4,
+            "saturation": 0.22,
+            "lightness": 0.01
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "street-rain",
+      "name_zh": "雨天街头",
+      "name_en": "Rainy Street",
+      "category": "street.rain",
+      "parameters": {
+        "exposure": -0.16,
+        "contrast": 1.1,
+        "saturation": 0.66,
+        "lift": 0.025,
+        "gain": [
+          0.97,
+          1.01,
+          1.07
+        ],
+        "shadows": [
+          0.004,
+          0.018,
+          0.03
+        ],
+        "highlights": [
+          0.008,
+          0.01,
+          0.022
+        ],
+        "skin_protection": 0.42,
+        "hsl": [
+          {
+            "center": 185,
+            "width": 60,
+            "hue": -12,
+            "saturation": 0.08,
+            "lightness": -0.015
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
+    },
+    {
+      "id": "commercial-portrait",
+      "name_zh": "自然人像质感",
+      "name_en": "Natural Portrait",
+      "category": "commercial.portrait",
+      "parameters": {
+        "exposure": 0.08,
+        "contrast": 0.96,
+        "saturation": 0.92,
+        "lift": 0.016,
+        "gain": [
+          1.025,
+          1.01,
+          0.985
+        ],
+        "shadows": [
+          0.009,
+          0.007,
+          0.006
+        ],
+        "highlights": [
+          0.019,
+          0.015,
+          0.008
+        ],
+        "skin_protection": 0.85,
+        "hsl": [
+          {
+            "center": 35,
+            "width": 40,
+            "hue": -2,
+            "saturation": -0.07,
+            "lightness": 0.025
+          }
+        ]
+      },
+      "input_color_space": "sRGB",
+      "output_color_space": "sRGB",
+      "authoring_status": "project_authored_experimental",
+      "license_status": "repository_license_pending"
     }
   ]
 }

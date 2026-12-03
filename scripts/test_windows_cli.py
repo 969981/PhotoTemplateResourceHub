@@ -11,7 +11,7 @@ def main():
         return p.stdout
     d=Path("build/windows-smoke");d.mkdir(parents=True,exist_ok=True)
     names=run("list").decode("utf-8").splitlines()
-    assert len(names)==33
+    assert len(names)==len(json.loads(Path('recipes/chinese-styles.json').read_text(encoding='utf-8'))['recipes'])
     cube=d/"cream.cube";run("cube","korean-cream-v2","33",cube)
     assert len(cube.read_text().splitlines())==35940
     icc=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
@@ -26,7 +26,7 @@ def main():
     assert hashlib.sha256(dest.read_bytes()).hexdigest()==before
     report={"recipe_count":len(names),"cube_33":True,"managed_png16":True,"icc":True,"overwrite_rejected":True,"external_raw_tested":False}
     (d/"report.json").write_text(json.dumps(report,indent=2)+"\n")
-    print("Windows CLI smoke: 33 recipes, CUBE33, managed PNG16 ICC and overwrite protection passed")
+    print(f"Windows CLI smoke: {len(names)} recipes, CUBE33, managed PNG16 ICC and overwrite protection passed")
 
 if __name__ == '__main__':
     main()

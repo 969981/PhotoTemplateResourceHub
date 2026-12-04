@@ -99,6 +99,12 @@ pub fn extract(xml:&str)->Result<Lut,String>{
   for n in 0..32{let b:Vec<_>=(0..n).map(|i|(i*197+251)as u8).collect();assert_eq!(decode85(&encode85(&b)).unwrap(),b);}
   assert!(decode85("0").is_err());assert!(decode85("#####").is_err());
  }
+ #[test]fn independent_python_identity_vector(){
+  // Generated independently using Python struct, hashlib and zlib; not an Adobe fixture.
+  let l=decode("dab0c6c9546227c6b4163c04e7d47c60","71000OcImwBRLy1{X$/wnp]Bf/ePc07xA00'0").unwrap();
+  for (i,q) in l.samples().iter().enumerate(){assert_eq!(*q,[(i%2)as f32,((i/2)%2)as f32,(i/4)as f32]);}
+  assert_eq!(encode(&l).unwrap().0,"dab0c6c9546227c6b4163c04e7d47c60");
+ }
  #[test]fn asymmetric_order_and_quantization(){
   let l=Lut::new(2,[0.;3],[1.;3],(0..8).map(|i|[i as f32/7.,(7-i)as f32/7.,0.23]).collect()).unwrap();
   let xml=profile(&l,"A & B",&"a".repeat(32)).unwrap();let q=extract(&xml).unwrap();

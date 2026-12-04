@@ -1,0 +1,7 @@
+# V0.53 inverse XMP export
+
+V0.52 head 81e95a4b8f7cd697391c66420304397e638cd27e: Windows CI 47286645618 succeeded (cargo check, 26 library tests passed, one ignored, two history tests passed); catalog 47286645723 and benchmark 47286645684 passed. This is compilation and unit-test evidence, not WebView automation or installer validation.
+
+Inverse XMP conversion compares direct recipe-export against an eight-band XMP-compatible HSL projection. It starts with the quantized export/reimport parameters, searches integer HSL controls against the current editable transform plus selected residual strength on a 7^3 training lattice, and chooses direct or projected using training loss only. Independent 11^3 offset (0.37) grid reports RGB RMSE, mean/P95/max Delta E00 for both. The target is the edited PTRFIT transform, not necessarily the original LUT. XMP cannot carry the signed 3D residual. RGB gain/lift, split toning, profile/process version and other behavior are not guaranteed to survive. The project interpreter is not Adobe; actual Lightroom import/render is not validated.
+
+Desktop review binds the current encoded package and residual strength to SHA-256, invalidates review on edits, requires confirmation before XMP or JSON audit save. Both are separate non-overwriting exports. Benchmark runs 100 authored recipes, 33^3 source/residual, strength 1, direct vs selected on identical holdout. V0.53 CI pending. No third-party or real photo validation yet.

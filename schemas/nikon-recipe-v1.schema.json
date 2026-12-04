@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nikon recipe lossless record V1",
+  "type": "object",
+  "required": [
+    "sha256",
+    "bytes",
+    "records",
+    "roundtrip",
+    "version",
+    "format",
+    "name",
+    "semantic_status"
+  ],
+  "properties": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 8
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "tag",
+          "length",
+          "hex"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{8}$"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{2})*$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "roundtrip": {
+      "const": true
+    },
+    "version": {
+      "type": "string"
+    },
+    "format": {
+      "enum": [
+        "NP3",
+        "NCP",
+        "unknown"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "semantic_status": {
+      "enum": [
+        "flexible_color",
+        "classic_np3_candidate",
+        "legacy_ncp_candidate",
+        "raw_only"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "parameter_states": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "numeric",
+          "curve_exclusive",
+          "missing_or_special"
+        ]
+      }
+    },
+    "color_blender": {
+      "type": "object"
+    },
+    "color_grading": {
+      "type": "object"
+    },
+    "classic": {
+      "type": "object"
+    },
+    "comment": {
+      "type": "string"
+    },
+    "curve": {
+      "type": "object",
+      "required": [
+        "length",
+        "raw_hex"
+      ],
+      "properties": {
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "raw_hex": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          }
+        },
+        "lut_u16_be": {
+          "type": "array",
+          "minItems": 257,
+          "maxItems": 257,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "semantic_status": {
+            "const": "flexible_color"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "parameters",
+          "parameter_states"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "semantic_status": {
+            "enum": [
+              "classic_np3_candidate",
+              "legacy_ncp_candidate"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "classic"
+        ]
+      }
+    }
+  ]
+}

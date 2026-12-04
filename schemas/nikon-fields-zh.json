@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "notes": "经典模式未证实的字段保留候选状态；数值编码不等同于视觉效果。",
+  "groups": {
+    "parameters": {
+      "sharpening": "锐化",
+      "clarity": "清晰度",
+      "mid_range_sharpening": "中等范围锐化",
+      "contrast": "对比度",
+      "highlights": "高光",
+      "shadows": "阴影",
+      "whites": "白色",
+      "blacks": "黑色",
+      "saturation": "饱和度"
+    },
+    "channels": {
+      "red": "红色",
+      "orange": "橙色",
+      "yellow": "黄色",
+      "green": "绿色",
+      "cyan": "青色",
+      "blue": "蓝色",
+      "purple": "紫色",
+      "magenta": "洋红色"
+    },
+    "color_blender": {
+      "hue": "色相",
+      "chroma": "色度",
+      "brightness": "亮度"
+    },
+    "color_grading": {
+      "highlights": "高光",
+      "midtones": "中间调",
+      "shadows": "阴影",
+      "hue": "色相",
+      "chroma": "色度",
+      "brightness": "亮度",
+      "blending": "混合",
+      "balance": "平衡"
+    },
+    "classic": {
+      "brightness": "亮度",
+      "hue": "色相",
+      "filter_effect": "滤镜效果",
+      "toning_type": "色调类型",
+      "toning_strength": "色调强度",
+      "base_code": "基础优化校准代码",
+      "base_name": "基础优化校准名称"
+    },
+    "curve": {
+      "points": "曲线控制点",
+      "lut_u16_be": "色调查找表",
+      "input_black": "输入黑点",
+      "input_white": "输入白点",
+      "output_min": "输出最低亮度",
+      "output_max": "输出最高亮度",
+      "gamma_candidate": "Gamma 候选值"
+    },
+    "metadata": {
+      "name": "预设名称",
+      "comment": "备注",
+      "sha256": "原始文件 SHA-256",
+      "records": "原始有序记录",
+      "semantic_status": "解析语义状态"
+    },
+    "states": {
+      "numeric": "数值",
+      "curve_exclusive": "曲线互斥",
+      "missing_or_special": "缺失或特殊值",
+      "auto_candidate": "自动候选",
+      "curve_or_special": "曲线或特殊值",
+      "not_applicable": "不适用",
+      "unverified_encoding": "编码未验证",
+      "missing": "缺失"
+    }
+  }
+}

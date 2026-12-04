@@ -1,0 +1,116 @@
+# Nikon Picture Control 研究 V1
+
+独立参考实现，避免修改 Nikon-Recipes 上游镜像 main。原始样本固定在 [5b5b2d6d](https://github.com/969981/Nikon-Recipes/tree/5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697)。
+
+## 用法
+
+Python 3.10+，无第三方依赖。
+```sh
+python scripts/nikon_picture_control.py audit /path/to/Nikon-Recipes out/nikon --expected 282
+python scripts/nikon_picture_control.py inspect sample.NP3
+python scripts/nikon_picture_control.py edit sample.NP3 edited.NP3 --set contrast=20 --name Edited
+python scripts/nikon_picture_control.py xmp sample.NP3 sample.xmp --approximate
+python -m unittest discover -s scripts -p test_nikon_picture_control.py
+```
+
+## 证据和限制
+
+- 原始记录保留 tag/length/hex/order；严格检查截断和终止符，往返逐字节比较。
+- 0310、0020 Flexible Color 参数依据 [开源字段偏移](https://github.com/ssssota/nikon-flexible-color-picture-control/blob/main/src/offset.ts) 与 [解析器](https://github.com/ssssota/nikon-flexible-color-picture-control/blob/main/src/deserialize.ts)，结合真实样本。非 Flexible Color 与 NCP 0100 暂不伪造参数。
+- 0x10100 备注、0x0002 曲线；578 字节曲线候选布局：8 字节头、1 字节点数、点坐标、填充、257 个 big-endian uint16；尚未 NX Studio 验证。原始曲线完整保留。
+- 曲线启用时五个基本色调字段互斥，不映射特殊码为数值。
+- NP3 编辑仅限名称及活跃数值，保留未知记录、第二字节及顺序，不覆盖原始文件。相机实机导入未验证。
+- XMP 仅实验性基本色调和 HSL 映射（Cyan→Aqua）；不映射基础相机配置、曲线、锐化或色彩分级。非 Flexible Color 拒绝转换。尚未 Lightroom 导入或色彩标定。
+- JSON/CSV/SQLite 生成到本地指定路径；不提交或重新分发第三方原始预设及派生库，许可证待核对。
+- 本阶段 Python 参考实现用于验证格式，后续再移植 Rust，暂不变更已有 Rust 工作区。
+
+## V1.2 经典模式与曲线证据
+
+- 0100 固定记录与 0310 非 Flexible Color 分别进入候选语义路径；原始值、特殊码与类型字节均保留，不将候选参数用于 XMP 或编辑。
+- 经典字段依据 [NCP community specification](https://monochrome.sutic.nu/2026/08/14/nikon-custom-picture-controls-recipes.html) 与 [classic tagged parser](https://github.com/tvgenious89/nikon-pc/blob/main/assets/js/core.js)。基础枚举未识别时保留数值，不猜测名称。
+- 曲线布局有 257×uint16 (offset 64) 与 256×uint16 (offset 66) 两种社区解释；见 [Horshack](https://github.com/horshack-dpreview/NikonPictureControlsDev) 与 NCP community specification。新增全量 15-bit 范围、首字、点数及 X 坐标顺序统计，不把范围检查视为渲染证明。曲线编辑仍禁用。
+
+## V1.3 曲线拟合与颜色编辑
+
+- 比较 257 项、跳过首项的 256 项、跳过末项的 256 项，各用线性和自然三次样条；报告 MAE/RMSE/MAX。未建模 gamma/levels/尼康渲染，不代表恢复原版算法。
+- 支持 edit --color blender.red.hue=17 --color grading.shadows.hue=245；保留高位标志与非目标记录。真实样本验证三个代表字段。
+- 支持 edit --comment "new text"，仅限已有 NUL 填充备注，固定长度，不修改标志；新增/扩容未支持。
+
+## V1.4 曲线候选与批量 XMP
+
+- 增加 24 种 257 项自然样条候选：采样坐标、Gamma（候选十进制编码）、levels 与两种量化。保留原有六种作为基线。候选仅用于误差研究，不修改原始 LUT。
+- XMP 增加三段色轮（SplitToning Shadow/Highlight Hue/Saturation、ColorGrade Midtone、各区 Lum）、混合和平衡，使用原始控制点生成 ToneCurvePV2012。参考 https://github.com/muukii/LightroomPresetControl/blob/main/Example.xmp 。负色度截断，曲线 gamma/levels 未折入，均不保证视觉一致。
+- audit 生成 xmp/*.xmp 及 xmp-manifest.json；UUID 按源路径+SHA 确定性产生；经典 18 个预设跳过，记录原因。只对 XML 结构与参数映射验收，未实际导入 Lightroom；CI 仍仅上传汇总审计，避免未授权派生资源分发。
+
+## V1.5 XMP 反向读取与模板回写
+
+- from-xmp INPUT.xmp TEMPLATE.NP3 OUTPUT.NP3 --strict --report report.json：反向映射基础色调、HSL、分级共最多 41 个数值字段。要求原始 Flexible Color 模板，不从空白创建 NP3；未支持 Adobe 参数逐项记录，严格模式拒绝任何未映射或互斥参数。原始未知字节保留。
+- xmp --approximate --bake-curve：将已有 257 项原始 LUT 采样为 16 个 Adobe 曲线控制点，间接保留原始 levels/Gamma 的影响；不是 Adobe 渲染一致性保证。默认仍用原控制点。改变或新增曲线的反向写入明确拒绝，直到 LUT 生成验证通过。
+- 批量审计增加原始 XMP 回写无变化、baked 曲线回写无变化、修改红色色相回写三类测试；不分发第三方衍生资源。
+
+## V1.6 字段变异与实验曲线编辑
+
+- audit 对每个 Flexible Color 预设的 41 项候选 XMP 字段独立变异，核对应用报告、实际字节变化白名单及独立读回；互斥/无效字段计入 inapplicable，不算通过。
+- edit-curve INPUT.NP3 OUTPUT.NP3 --points points.json --experimental：仅已有 Flexible Color 曲线且点数不变，使用 V1.4 最佳候选算法重新生成 257 项 LUT。原始曲线头、填充、其他 Tag 完整保留。未修改曲线字节一致。尚未确认原版生成算法或实机导入，不自动将修改的 XMP 曲线写入。
+- curve-residuals.json 保存每样本 MAE、最大误差、精确采样数；审计汇总记录全量统计。CI 不发布原始或派生预设。
+
+## V1.7 JSON 无损恢复与曲线容量研究
+
+- from-json INPUT.json OUTPUT.NP3 [--source-path "目录/文件.NP3"]：按有序原始 Tag 还原，严格验证长度、SHA-256、已知语义与原始记录一致性。单条 inspect JSON 与 recipes.json 列表均支持；仅做无损恢复，语义修改需显式 edit/from-xmp，禁止静默忽略。
+- edit-curve --experimental --resize：仅已有曲线、2..20 点，原模板未使用点槽须全为 00 或 FF；仅变更计数、20 点槽、LUT，保持未知 49..63 字节。未证实填充方式的模板拒绝 resize，不自动新增或删除曲线 Tag。
+- 154 条 LUT 按 gamma、输入输出范围、端点、非单调控制点等重叠特征分类，比较常量/线性/三次端点外推和三种量化。保留 V1.6 默认算法，不根据同一样本的最小误差自动选择算法。CI 只公开聚合审计。
+
+## V1.8 Gamma/Levels 作用域与重复样本审计
+
+- 固定自然样条、257 项、15-bit 量化，比较 Gamma 指数（正/倒数/忽略）、7 种执行顺序、输入输出范围各两种处理，共 84 种候选。保持 V1.7 默认写入算法不变。
+- 对完整 578 字节曲线块 SHA-256 去重，分别统计原始样本、唯一曲线块、未精确重建样本、唯一未精确样本；输出排名和完全一致曲线/采样数。每曲线最佳候选仅为研究诊断，不作为生产算法。
+- 另核对 noobsaibot666/nikon_cps_generator-converter 的 src/np3_tonecurve.py：其外部样本存在不同的点表解释，不直接应用于当前 154 条 X 坐标递增样本；需独立外部语料验证，不静默改变现有布局。
+
+## V1.9 外部语料交叉验证
+
+- 固定 [noobsaibot666/nikon_cps_generator-converter@5200e9d](https://github.com/noobsaibot666/nikon_cps_generator-converter/tree/5200e9d693891491afdac84c367bbd046fb2f3bd/docs/samples) 的 17 个样本，单独执行 audit-external，不复制源文件到本仓库。源文件及来源许可保留在上游。
+- 对同一曲线块同时读取 0x09 与 0x0B 两种点表解释，比较严格递增、首尾点、偏移后的序列关系；比较 257 项原始 LUT 与默认候选的实际误差。已人工核对 5 个外部曲线：0x0B 相当于跳过第一个控制点，并读入后续填充，不能据此推断另一种格式。0x42 跳过首个 LUT word；该外部样本首字均为零，但本库大量非零首字，不能全局舍弃。
+- 外部审计独立验证 JSON/容器重建、UTF-8 备注读取与原长写回，记录实际样本的最大点数和备注长度。无相机或 Lightroom 实机验证。V1.8 最优研究候选 MAE 42.342539（Gamma 位于输出映射后），完整精确仍 112/154，默认写入算法不变。
+
+## V2.0 曲线模式转换与 XMP 实验回写
+
+- 外部固定样本 vanilla/tonecurve-noop、comment-a/comment-a-tonecurve 逐 Tag 比较：仅名称、五项基础色调（0x1900..0x1d00，80 01→01 01）及末尾 578-byte Tag 2 存在差异。新增曲线使用已观测默认 header 与 257 项候选 LUT；保留原备注、其他 Tag。原状态不符合观测模式则拒绝。
+- add-curve INPUT OUTPUT --points points.json --experimental；remove-curve INPUT OUTPUT --restore scalar-values.json --experimental（必须显式提供 contrast/highlights/shadows/whites/blacks，不能凭空恢复已被曲线覆盖的数值）。
+- from-xmp ... --experimental-curve 支持新增曲线及默认 levels 模板上的已有曲线修改，2..20 点；非默认 levels 暂拒绝以避免重复变换，互斥基础色调不静默写入。默认仍拒绝修改曲线。
+- 全量验证新增/移除的字节保护、恢复原标量后的往返及代表性 XMP 曲线导入。仍是实验格式，不等于 NX Studio/相机实际导入。
+
+## V2.1 经典模式保守转换与跨语言 Schema
+
+- 经典 18 个样本单独统计 base code、格式、字段状态；已知代码沿用公开 community enum，未知代码不根据配方名称猜测。参考 https://github.com/tvgenious89/nikon-pc 与 Nikon Picture Control Utility 2 帮助。
+- classic-xmp INPUT OUTPUT --approximate：独立部分转换，只映射有效 -3..3 经典对比度/饱和度（线性比例假设）、已知 Monochrome 灰度标志、原始 LUT 16 点采样。无任何映射时拒绝输出；不假造 CameraProfile，不承诺视觉一致，不纳入原有 264 个 Flexible Color 验收。全量部分转换生成 classic-manifest.json 与 xmp-classic-partial/，CI 仍只上传聚合审计。
+- schemas/nikon-recipe-v1.schema.json 定义结构化记录，CI 使用 Draft 2020-12 校验全部目录；二进制 digest 与长度由 restore_json 核验，不由 Schema 代替。schemas/nikon-fields-zh.json 提供中文参数字典，供后续 Rust/Tauri 使用。
+
+## V2.2 Rust 原生容器与跨语言读回
+
+- 新增 workspace crate nikon-core（serde/serde_json），独立实现 big-endian TLV、严格终止符检查、原序列化、未知/重复 raw Tag 保留、语义 Tag 重复拒绝。
+- nikon-inspect inspect INPUT 输出 JSON；roundtrip INPUT OUTPUT 只创建新文件，禁止覆盖。Flexible Color 基础参数、状态、HSL、分级、备注、曲线控制点/Levels/257 项 LUT 独立解码。经典模式仅识别容器、版本和名称，不宣称移植经典语义；曲线生成、编辑、XMP 尚留在 Python。
+- scripts/check_nikon_rust_parity.py 对两份固定语料逐文件比对原始字节和已移植语义字段（不含 Python 拟合诊断、SHA-256、经典字段）。新增独立 CI job，避免将旧 Python 验收冒充 Rust 验收。
+
+## V2.3 Rust 原生参数写入与经典读取
+
+- 移植经典 NP3/NCP 字段和状态候选解析，保持 Python 的未知 base code 与原始值语义。Rust 编辑请求使用 JSON，支持名称、9 项基础参数、24 项 HSL、11 项色彩分级以及已有固定长度 UTF-8 备注；不支持经典模式写入和曲线生成。所有编辑在克隆容器上完成，错误不修改输入，CLI 只创建新文件。
+- nikon-inspect edit INPUT REQUEST.json OUTPUT。请求示例 {"name":"Portrait","parameters":{"saturation":-10},"colors":{"blender.red.hue":5},"comment":null}。
+- 全量 parity 对两个语料库独立比较全部适用字段的单字段变异与组合编辑输出，包含经典候选语义，不将不适用项算为成功。
+
+## V2.4 Rust 原生曲线引擎
+
+- 新增 curve.rs，独立移植 Python 的默认自然三次样条、Gamma/Levels 顺序、257 项采样与 ties-to-even 量化。predict-lut INPUT 输出候选 LUT（不是原版算法完全恢复）。
+- nikon-inspect curve INPUT REQUEST.json OUTPUT --experimental：operation=edit（points、resize）、add（points）、remove（restore 五项显式数值）。保持模板保留位与互斥标志，拒绝未验证的 padding / Tag 顺序及非法状态。原曲线无修改时原样保留，不重新生成。
+- 两份语料对照候选 LUT 全部采样值、固定点编辑、2/20 点 resize、曲线增删的完整输出字节。不适用样本单列。未进行相机/NX Studio 实测，仍属实验功能。
+
+## V2.5 Rust JSON 无损恢复及 XMP 导出
+
+- 新增 json_recipe.rs：SHA-256、完整有序记录、长度校验、语义一致性（含曲线）；支持单条与路径选择目录。inspect 输出兼容参考 JSON 的摘要及曲线布局字段，不包含昂贵的拟合诊断。from-json INPUT OUTPUT [SOURCE_PATH] 只新建文件。
+- 新增 xmp.rs：Flexible Color 的 41 项候选映射、原始控制点或 16 点 baked LUT、确定性 UUID、XML 转义；CLI xmp INPUT OUTPUT --approximate [--bake-curve]。不假造 CameraProfile；经典部分导出及 Rust XMP 反向解析留待后续。
+- 两语料验证 Rust JSON→Rust、Python JSON→Rust、Rust JSON→Python 恢复字节；XMP 比较映射和曲线并由 Python 严格无操作回写。仍不等于 Adobe/Nikon 渲染一致。
+
+## V2.6 Rust XMP 双向原生转换
+
+- roxmltree 解析 RDF Description 属性/子节点、ToneCurvePV2012；拒绝 DTD/ENTITY、超大 XML、冲突属性与非法曲线。from-xmp INPUT TEMPLATE OUTPUT --strict|--relaxed [--experimental-curve]，输出 JSON 报告。模板无修改则完整字节保留；严格模式拒绝未映射/不适用参数。曲线写入仅显式实验开关、默认 Levels 或无曲线模板，2..20 点。
+- classic-xmp INPUT OUTPUT --approximate 移植经典部分导出（仅候选对比度/饱和度、单色灰度、16 点 LUT），不声称视觉一致或支持经典回写。
+- CI 比较两套语料普通/baked XMP 无操作回写，逐项 XMP 数值变异、适用曲线修改和经典部分导出的 Python/Rust 映射与完整字节。

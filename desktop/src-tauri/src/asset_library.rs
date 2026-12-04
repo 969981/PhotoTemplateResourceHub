@@ -62,6 +62,9 @@ fn inspect(kind:&str,b:&[u8])->Result<Checked>{
  };Ok(Checked{kind:k,meta:m,children})
 }
 pub struct Library{db:Connection}
+#[path="asset_backup.rs"]
+mod asset_backup;
+pub use asset_backup::{Snapshot,Merge};
 impl Library{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;

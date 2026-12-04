@@ -29,3 +29,5 @@
 #inverseFields { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:start; }
 #inverseFields details svg { display:block; touch-action:none; }
 .inverse-curve-node { cursor:ns-resize; touch-action:none; }
+
+#assetPanel { grid-column:1/-1; min-width:0; } #assetRows pre { white-space:pre-wrap; overflow-wrap:anywhere; } #assetRows details { margin:8px 0; }

@@ -1,6 +1,7 @@
 //! Independent display-referred recipe implementation, compatible with V0.8 JS.
 use serde::{Deserialize,Serialize};
 use lut_core::Lut;
+pub mod inverse_fit;
 
 #[derive(Debug,Clone,Deserialize,Serialize)]
 pub struct Recipe { pub id:String, pub name_zh:String, pub parameters:Parameters }

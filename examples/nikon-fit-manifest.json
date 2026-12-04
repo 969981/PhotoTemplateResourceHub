@@ -1,0 +1,9 @@
+{
+  "schema_version": "nikon-fit-v1",
+  "training": [
+    "train.json"
+  ],
+  "holdout": [
+    "holdout.json"
+  ]
+}

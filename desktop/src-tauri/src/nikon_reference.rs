@@ -105,10 +105,12 @@ fn measure(a:&DynamicImage,b:&DynamicImage,roi:&Region)->Result<Value>{
 
 const MODES:[&str;5]=["xmp","stored_curve","direct_color","direct_spatial","direct_full"];
 struct Loaded{manifest:Manifest,manifest_sha:String,source:color_core::Managed,reference:color_core::Managed,preset:Vec<u8>}
-fn load(path:&Path)->Result<Loaded>{
+fn load(path:&Path)->Result<Loaded>{load_bounded(path,MAX_PIXELS)}
+fn load_bounded(path:&Path,max_pixels:u64)->Result<Loaded>{
  let mut bytes=Vec::new();fs::File::open(path).map_err(err)?.take(262145).read_to_end(&mut bytes).map_err(err)?;
  if bytes.len()>262144{return Err("manifest exceeds 256 KiB".into());}
  let m:Manifest=serde_json::from_slice(&bytes).map_err(err)?;m.validate()?;
+ if u64::from(m.width)*u64::from(m.height)>max_pixels{return Err("fit dataset pixel budget exceeded".into());}
  let root=path.parent().ok_or("missing dataset directory")?;
  let source=decode(root,&m.source,&m)?;let reference=decode(root,&m.reference,&m)?;
  let p=asset_path(root,&m.preset,2_000_000)?;let preset=fs::read(p).map_err(err)?;
@@ -146,8 +148,93 @@ pub fn evaluate_all(path:&Path)->Result<Value>{
  let summaries:Vec<_>=results.iter().map(|r|json!({"mode":r["mode"],"summary":r["summary"],"delta_e00_change_vs_xmp":baseline.zip(r["summary"]["mean_patch_delta_e00_d65"].as_f64()).map(|(x,y)|y-x)})).collect();
  Ok(json!({"schema_version":"nikon-reference-comparison-v1","manifest_sha256":d.manifest_sha,"manifest":d.manifest,"requested_modes":MODES,"completed":results.len(),"failures":failures,"best_mean_patch_delta_e00_modes":best,"summaries":summaries,"results":results,"warning":"Ranking only for this complete dataset by equally weighted mean patch Delta E00; ties retained. Synthetic provenance is not Nikon data. No coefficient fitting, no independent validation, no universal best mode."}))
 }
+
+use crate::nikon_direct::Coefficients;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FitManifest{schema_version:String,training:Vec<String>,holdout:Vec<String>}
+fn fit_load(path:&Path)->Result<(Vec<Loaded>,Vec<Loaded>,String)>{
+ let mut bytes=Vec::new();fs::File::open(path).map_err(err)?.take(65537).read_to_end(&mut bytes).map_err(err)?;
+ if bytes.len()>65536{return Err("fit manifest too large".into());}
+ let m:FitManifest=serde_json::from_slice(&bytes).map_err(err)?;
+ if m.schema_version!="nikon-fit-v1"||!(1..=4).contains(&m.training.len())||!(1..=4).contains(&m.holdout.len()){return Err("require 1–4 training and 1–4 holdout manifests".into());}
+ let root=path.parent().ok_or("missing fit folder")?;
+ let mut ids=BTreeSet::new();let mut files=BTreeSet::new();let mut train_images=BTreeSet::new();let mut hold_images=BTreeSet::new();
+ let mut groups=[Vec::new(),Vec::new()];
+ for (split,names) in [m.training,m.holdout].into_iter().enumerate(){
+  let mut remaining=2_000_000u64;
+  for name in names{
+   if !basename(&name)||!files.insert(name.clone()){return Err("duplicate or invalid manifest basename".into());}
+   let d=load_bounded(&root.join(name),remaining)?;
+   remaining-=u64::from(d.manifest.width)*u64::from(d.manifest.height);
+   if !ids.insert(d.manifest.dataset_id.clone()){return Err("duplicate dataset identity".into());}
+   if nikon_core::Container::parse(&d.preset)?.recipe_json()?["semantic_status"]!="flexible_color"{return Err("fit supports Flexible Color only".into());}
+   let set=if split==0{&mut train_images}else{&mut hold_images};
+   set.insert(d.manifest.source.sha256.clone());set.insert(d.manifest.reference.sha256.clone());
+   groups[split].push(d);
+  }
+ }
+ if !train_images.is_disjoint(&hold_images){return Err("training/holdout image hash overlap".into());}
+ let [train,hold]=groups;
+ Ok((train,hold,format!("{:x}",Sha256::digest(&bytes))))
+}
+fn configured_image(d:&Loaded,cfg:Coefficients)->Result<DynamicImage>{
+ let(cube,_)=crate::nikon_direct::prepare_configured(&d.preset,33,cfg)?;
+ let local=crate::catalog::parse_local(&cube,"fit","cube")?;
+ let edit=crate::Edit{recipe_id:local.info.id.clone(),strength:1.,interpolation:"tetrahedral".into()};
+ crate::apply_selected(d.source.image.clone(),&edit,Some(&local))
+}
+fn objective(data:&[Loaded],cfg:Coefficients)->Result<f64>{
+ if data.is_empty(){return Err("empty objective dataset".into());}
+ let mut sum=0.;
+ for d in data{
+  let im=configured_image(d,cfg)?;
+  let rows=d.manifest.regions.iter().map(|r|measure(&im,&d.reference.image,r)).collect::<Result<Vec<_>>>()?;
+  sum+=stats(&rows,"patch_mean_delta_e00_d65")?.0;
+ }
+ Ok(sum/data.len()as f64)
+}
+/// Deterministic bounded coordinate search. Only the training objective is
+/// evaluated during search. The holdout is not passed to this function.
+fn search(mut score:impl FnMut(Coefficients)->Result<f64>)->Result<(Coefficients,f64,f64,Vec<Value>)>{
+ let mut best=Coefficients::default();let initial=score(best)?;
+ if !initial.is_finite(){return Err("nonfinite objective".into());}
+ let mut loss=initial;let mut trace=vec![json!({"coefficients":best,"train_loss":loss,"accepted":true})];
+ for round in 0..2{
+  for i in 0..4{
+   let start=best.values();let (lo,hi)=Coefficients::BOUNDS[i];
+   let step=(hi-lo)/4./2_f64.powi(round);
+   for sign in [-1.,1.]{
+    let mut v=start;v[i]=(v[i]+sign*step).clamp(lo,hi);
+    if v[i]==start[i]{continue;}
+    let cfg=Coefficients::from_values(v)?;let candidate=score(cfg)?;
+    if !candidate.is_finite(){return Err("nonfinite candidate objective".into());}
+    let accepted=candidate+1e-12<loss;
+    if accepted{best=cfg;loss=candidate;}
+    trace.push(json!({"round":round+1,"coordinate":i,"coefficients":cfg,"train_loss":candidate,"accepted":accepted}));
+   }
+  }
+ }
+ Ok((best,initial,loss,trace))
+}
+pub fn fit(path:&Path)->Result<Value>{
+ let(train,hold,manifest_sha)=fit_load(path)?;
+ let (candidate,train_before,train_after,trace)=search(|c|objective(&train,c))?;
+ let hold_before=objective(&hold,Coefficients::default())?;
+ let hold_after=objective(&hold,candidate)?;
+ let ids=|v:&[Loaded]|v.iter().map(|d|json!({"dataset_id":d.manifest.dataset_id,"manifest_sha256":d.manifest_sha,"source_sha256":d.manifest.source.sha256,"reference_sha256":d.manifest.reference.sha256,"preset_sha256":d.manifest.preset.sha256,"reference_origin":d.manifest.reference_origin})).collect::<Vec<_>>();
+ let cfg_hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&candidate).map_err(err)?));
+ Ok(json!({"schema_version":"nikon-fit-report-v1","fit_manifest_sha256":manifest_sha,"algorithm":"bounded-coordinate-search-v1","renderer":"nikon-direct-display-configured-v1","objective":"equal dataset mean of equally weighted region patch Delta E00 D65","training":ids(&train),"holdout":ids(&hold),"default_coefficients":Coefficients::default(),"candidate_coefficients":candidate,"candidate_sha256":cfg_hash,"bounds":Coefficients::BOUNDS,"training_evaluations":trace.len(),"training_before":train_before,"training_after":train_after,"holdout_before":hold_before,"holdout_after":hold_after,"holdout_improved":hold_after+1e-12<hold_before,"trace":trace,"applied":false,"warning":"Four-coefficient exploratory fit of display-referred Flexible Color only, 33-grid global color. Holdout evaluated only after search; distinct hashes do not prove independent scenes. No spatial/RAW/profile optimization, no camera equivalence, no automatic activation."}))
+}
+
 #[cfg(test)]mod tests{
  use super::*;use image::{Rgba,ImageBuffer};
+ #[test]fn bounded_search_and_holdout_isolation(){
+ let target=Coefficients{contrast:0.0075,saturation:0.007,..Coefficients::default()};
+ let mut calls=0;let (c,before,after,trace)=search(|cfg|{calls+=1;Ok(cfg.values().iter().zip(target.values()).map(|(a,b)|(a-b).powi(2)).sum())}).unwrap();
+ assert!(after<before);assert_eq!(calls,trace.len());assert!(calls<=17);assert!(Coefficients::from_values(c.values()).is_ok());
+ assert!(search(|_|Ok(f64::NAN)).is_err());
+ }
  #[test]fn ciede2000_reference_pairs(){
  // Sharma et al. 2005, supplementary test data, representative cases.
  let cases=[

@@ -357,4 +357,11 @@ $("nikonReferenceAll").onclick=()=>run(async()=>{
  calibrationTable(["模式","平均区域 RMSE","平均 ΔE76","平均 ΔE00","相对 XMP ΔE00 变化"],report.summaries.map(v=>[v.mode,v.summary.mean_region_rgb_rmse.toFixed(6),v.summary.mean_patch_delta_e76_d65.toFixed(4),v.summary.mean_patch_delta_e00_d65.toFixed(4),v.delta_e00_change_vs_xmp?.toFixed(4)??"—"]));
  $("nikonCalibrationResult").textContent=JSON.stringify(report,null,2);status("参考对照 "+report.completed+"/5 · "+(r.saved?"已另存 JSON":"未保存")+" · "+(report.failures.length?"存在失败，不排名":"最低均值 ΔE00："+report.best_mean_patch_delta_e00_modes.join(" / ")))
 });
+
+$("nikonFitReference").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_fit_reference");if(!r){status("已取消拟合清单");return}
+ const p=r.report;
+ calibrationTable(["数据集","默认 ΔE00","候选 ΔE00"],[["训练",p.training_before.toFixed(5),p.training_after.toFixed(5)],["留出",p.holdout_before.toFixed(5),p.holdout_after.toFixed(5)]]);
+ $("nikonCalibrationResult").textContent=JSON.stringify(p,null,2);status("实验拟合 "+p.training_evaluations+" 次训练评价 · "+(p.holdout_improved?"留出误差下降":"留出误差未下降")+" · 候选未应用")
+});
 controls();

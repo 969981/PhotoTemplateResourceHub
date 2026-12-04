@@ -28,7 +28,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/desktop-package | Out-Null
           Copy-Item desktop/src-tauri/target/release/photo-studio.exe build/desktop-package/
-          Copy-Item docs/desktop-v041.md build/desktop-package/README.md
+          Copy-Item docs/desktop-v042.md build/desktop-package/README.md
           (Get-FileHash build/desktop-package/photo-studio.exe -Algorithm SHA256).Hash | Set-Content build/desktop-package/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:

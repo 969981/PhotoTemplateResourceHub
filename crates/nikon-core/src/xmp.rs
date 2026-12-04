@@ -73,6 +73,9 @@ pub fn read_xmp(xml:&str)->Result<(Attributes,Option<Vec<[u8;2]>>),String>{
     let doc=roxmltree::Document::parse(xml).map_err(|e|e.to_string())?;
     let mut attrs=Attributes::new();let mut curve=None;
     for desc in doc.descendants().filter(|n|n.has_tag_name((RDF,"Description"))){
+        // Never promote a nested mask/profile description to global settings.
+        let global=desc==doc.root_element()||desc.parent().is_some_and(|p|p.has_tag_name((RDF,"RDF")))&&!desc.ancestors().skip(1).any(|p|p.has_tag_name((RDF,"Description"))||p.tag_name().namespace()==Some(CRS));
+        if !global{continue;}
         for attr in desc.attributes().filter(|a|a.namespace()==Some(CRS)){add_property(&mut attrs,attr.name(),attr.value())?;}
         for el in desc.children().filter(|n|n.is_element()&&n.tag_name().namespace()==Some(CRS)){
             let key=el.tag_name().name();
@@ -182,5 +185,10 @@ impl Container{
     use super::*;use crate::Record;
     fn sample()->Container{Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![128,1]},Record{tag:0x2000,payload:vec![128;20]}]}}
     #[test]fn strict_and_relaxed(){let c=sample();let xml=format!("<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:c=\"{CRS}\" c:Contrast2012=\"20\" c:Exposure2012=\"1\"/>");assert!(c.apply_xmp(&xml,true,false).is_err());let (out,r)=c.apply_xmp(&xml,false,false).unwrap();assert_eq!(out.one(0x1900).unwrap().unwrap(),&[148,1]);assert!(r["skipped"]["Exposure2012"].is_string());}
+    #[test]fn nested_masks_are_not_global(){
+        let c=sample();let xml=format!("<rdf:RDF xmlns:rdf=\"{RDF}\" xmlns:c=\"{CRS}\"><rdf:Description c:Contrast2012=\"20\"><c:Mask><rdf:Description c:Contrast2012=\"90\" c:Saturation=\"70\"/></c:Mask></rdf:Description></rdf:RDF>");
+        assert!(c.apply_xmp(&xml,true,false).is_err());let(out,r)=c.apply_xmp(&xml,false,false).unwrap();
+        assert_eq!(out.one(0x1900).unwrap().unwrap(),&[148,1]);assert!(r["skipped"]["Mask"].is_string());assert!(r["applied_base"]["saturation"].is_null());
+    }
     #[test]fn parser_guards(){assert!(read_xmp("<!DOCTYPE x><x/>").is_err());let xml=format!("<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:c=\"{CRS}\" c:Contrast2012=\"1\"><c:Contrast2012>2</c:Contrast2012></rdf:Description>");assert!(read_xmp(&xml).is_err());}
 }

@@ -1,0 +1,32 @@
+name: Nikon native field mutation audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'crates/nikon-core/**'
+      - '.github/workflows/nikon-native-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: build/nikon-corpus
+          persist-credentials: false
+      - run: cargo test -p nikon-core
+      - run: cargo test --release -p nikon-core pinned_native_mutation_audit -- --ignored --nocapture
+        env:
+          NIKON_CORPUS: build/nikon-corpus
+          NIKON_NATIVE_AUDIT: build/nikon-native-audit/summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nikon-native-mutation-aggregate
+          path: build/nikon-native-audit/summary.json
+          if-no-files-found: warn

@@ -9,3 +9,5 @@ serde_json.workspace = true
 
 sha2 = "=0.10.9"
 uuid = { version = "1", features = ["v5"] }
+
+roxmltree = "=0.20.0"

@@ -17,7 +17,7 @@ def project(info):
 def main():
     p=argparse.ArgumentParser();p.add_argument("binary",type=Path);p.add_argument("root",type=Path);p.add_argument("--expected",type=int,required=True);a=p.parse_args()
     paths=[f for f in sorted(a.root.rglob("*")) if f.is_file() and ".git" not in f.relative_to(a.root).parts and (f.suffix.lower() in {".np3",".np2",".ncp"} or (not f.suffix and f.read_bytes()[:4]==n.MAGIC))]
-    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0,"lut_prediction_parity":0,"lut_prediction_samples":0,"curve_fixed_edit_parity":0,"curve_resize_parity":0,"curve_resize_inapplicable":0,"curve_add_parity":0,"curve_remove_parity":0,"curve_mode_inapplicable":0,"rust_json_restore":0,"python_json_rust_restore":0,"rust_json_python_restore":0,"xmp_export_parity":0,"xmp_baked_parity":0}
+    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0,"lut_prediction_parity":0,"lut_prediction_samples":0,"curve_fixed_edit_parity":0,"curve_resize_parity":0,"curve_resize_inapplicable":0,"curve_add_parity":0,"curve_remove_parity":0,"curve_mode_inapplicable":0,"rust_json_restore":0,"python_json_rust_restore":0,"rust_json_python_restore":0,"xmp_export_parity":0,"xmp_baked_parity":0,"rust_xmp_noop":0,"rust_xmp_baked_noop":0,"rust_xmp_mutation":0,"rust_xmp_curve_import":0,"rust_xmp_curve_inapplicable":0,"rust_classic_xmp":0}
     if len(paths)!=a.expected:raise ValueError("corpus size mismatch")
     with tempfile.TemporaryDirectory() as tmp:
         for i,f in enumerate(paths):
@@ -49,6 +49,13 @@ def main():
                 if actual!=expected:
                     raise ValueError(f"{f}: candidate LUT mismatch")
                 counts["lut_prediction_parity"]+=1;counts["lut_prediction_samples"]+=len(actual)
+            if "classic" in py:
+                xml,report=n.classic_export(py)
+                if xml is not None:
+                    path=Path(tmp)/"classic.xmp"
+                    subprocess.run([str(a.binary),"classic-xmp",str(f),str(path),"--approximate"],check=True)
+                    if n.read_xmp(path.read_bytes())!=n.read_xmp(xml):raise ValueError(f"{f}: classic XMP mismatch")
+                    path.unlink();counts["rust_classic_xmp"]+=1
             if py["semantic_status"]=="flexible_color":
                 xmpfile=Path(tmp)/"recipe.xmp"
                 for bake,key in [(False,"xmp_export_parity"),(True,"xmp_baked_parity")]:
@@ -60,7 +67,39 @@ def main():
                         raise ValueError(f"{f}: {key} mapped value mismatch")
                     if n.apply_xmp(data,xml,strict=True)[0]!=data:
                         raise ValueError(f"{f}: {key} Python no-op mismatch")
-                    ET.fromstring(xml);xmpfile.unlink();counts[key]+=1
+                    ET.fromstring(xml)
+                    dest=Path(tmp)/"xmp-restored.NP3"
+                    report=json.loads(subprocess.check_output([str(a.binary),"from-xmp",str(xmpfile),str(f),str(dest),"--strict"],text=True,encoding="utf-8"))
+                    if dest.read_bytes()!=data or report["skipped"]:raise ValueError(f"{f}: Rust XMP no-op mismatch")
+                    dest.unlink();xmpfile.unlink();counts[key]+=1
+                    counts["rust_xmp_baked_noop" if bake else "rust_xmp_noop"]+=1
+                def check_xmp(xml,experimental=False):
+                    expected,pyreport=n.apply_xmp(data,xml,strict=True,experimental_curve=experimental)
+                    xmpfile.write_bytes(xml)
+                    cmd=[str(a.binary),"from-xmp",str(xmpfile),str(f),str(dest),"--strict"]
+                    if experimental:cmd.append("--experimental-curve")
+                    report=json.loads(subprocess.check_output(cmd,text=True,encoding="utf-8"))
+                    if dest.read_bytes()!=expected or report!=pyreport:raise ValueError(f"{f}: Rust XMP mutation mismatch")
+                    dest.unlink();xmpfile.unlink()
+                # Mutate every applicable mapped field independently, preserving raw unknowns.
+                root=ET.fromstring(n.export_xmp(py))
+                desc=root.find(f".//{{{n.RDF}}}Description")
+                for attr,(key,lo,hi) in {**{a:(k,-100,100) for k,a in n.XMP_FIELDS.items()},**n.xmp_color_map()}.items():
+                    name=f"{{{n.CRS}}}{attr}"
+                    if name not in desc.attrib:continue
+                    old=desc.attrib[name];v=int(old)
+                    target=hi if v!=hi else lo
+                    if key.startswith("grading.") and key.endswith(".hue") and target%360==v%360:target=1
+                    desc.set(name,str(target))
+                    check_xmp(ET.tostring(root));counts["rust_xmp_mutation"]+=1
+                    desc.set(name,old)
+                node=ET.Element(f"{{{n.RDF}}}Description")
+                seq=ET.SubElement(ET.SubElement(node,f"{{{n.CRS}}}ToneCurvePV2012"),f"{{{n.RDF}}}Seq")
+                for x,y in [[0,1],[128,126],[255,254]]:ET.SubElement(seq,f"{{{n.RDF}}}li").text=f"{x}, {y}"
+                xml=ET.tostring(node)
+                try:n.apply_xmp(data,xml,strict=True,experimental_curve=True)
+                except ValueError:counts["rust_xmp_curve_inapplicable"]+=1
+                else:check_xmp(xml,True);counts["rust_xmp_curve_import"]+=1
                 cases=[]
                 for k,(_,scale,lo,hi) in n.FIELDS.items():
                     if py["parameter_states"][k]!="numeric":

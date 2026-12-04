@@ -108,3 +108,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 新增 json_recipe.rs：SHA-256、完整有序记录、长度校验、语义一致性（含曲线）；支持单条与路径选择目录。inspect 输出兼容参考 JSON 的摘要及曲线布局字段，不包含昂贵的拟合诊断。from-json INPUT OUTPUT [SOURCE_PATH] 只新建文件。
 - 新增 xmp.rs：Flexible Color 的 41 项候选映射、原始控制点或 16 点 baked LUT、确定性 UUID、XML 转义；CLI xmp INPUT OUTPUT --approximate [--bake-curve]。不假造 CameraProfile；经典部分导出及 Rust XMP 反向解析留待后续。
 - 两语料验证 Rust JSON→Rust、Python JSON→Rust、Rust JSON→Python 恢复字节；XMP 比较映射和曲线并由 Python 严格无操作回写。仍不等于 Adobe/Nikon 渲染一致。
+
+## V2.6 Rust XMP 双向原生转换
+
+- roxmltree 解析 RDF Description 属性/子节点、ToneCurvePV2012；拒绝 DTD/ENTITY、超大 XML、冲突属性与非法曲线。from-xmp INPUT TEMPLATE OUTPUT --strict|--relaxed [--experimental-curve]，输出 JSON 报告。模板无修改则完整字节保留；严格模式拒绝未映射/不适用参数。曲线写入仅显式实验开关、默认 Levels 或无曲线模板，2..20 点。
+- classic-xmp INPUT OUTPUT --approximate 移植经典部分导出（仅候选对比度/饱和度、单色灰度、16 点 LUT），不声称视觉一致或支持经典回写。
+- CI 比较两套语料普通/baked XMP 无操作回写，逐项 XMP 数值变异、适用曲线修改和经典部分导出的 Python/Rust 映射与完整字节。

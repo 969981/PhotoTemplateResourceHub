@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'desktop/src-tauri/src/template_adapter.rs'
+      - 'desktop/src-tauri/src/asset_library.rs'
+      - 'desktop/src-tauri/src/asset_backup.rs'
       - 'crates/nikon-core/**'
       - 'crates/xmp-core/**'
       - '.github/workflows/nikon-adapter-audit.yml'
@@ -31,9 +33,16 @@ jobs:
           $env:NIKON_CORPUS = Join-Path (Get-Location) "build/nikon-corpus"
           $env:NIKON_AUDIT = Join-Path (Get-Location) "build/nikon-audit/summary.json"
           cargo test --release --manifest-path desktop/src-tauri/Cargo.toml --lib pinned_nikon_adapter_corpus -- --ignored --nocapture
+      - shell: pwsh
+        run: |
+          $env:NIKON_CORPUS = Join-Path (Get-Location) "build/nikon-corpus"
+          $env:NIKON_ASSET_AUDIT = Join-Path (Get-Location) "build/nikon-audit/assets.json"
+          cargo test --release --manifest-path desktop/src-tauri/Cargo.toml --lib pinned_nikon_asset_corpus -- --ignored --nocapture
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: nikon-adapter-aggregate-audit
-          path: build/nikon-audit/summary.json
+          path: |
+            build/nikon-audit/summary.json
+            build/nikon-audit/assets.json
           if-no-files-found: warn

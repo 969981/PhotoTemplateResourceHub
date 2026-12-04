@@ -1,0 +1,23 @@
+name: Inverse desktop check
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'crates/**'
+      - '.github/workflows/inverse-desktop-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check desktop/ui/studio.mjs
+      - run: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib

@@ -11,7 +11,7 @@ pub struct Store{conn:Connection}
 impl Store{
  pub fn open(path:&Path)->Result<Self>{let conn=Connection::open(path).map_err(err)?;Self::init(conn)}
  fn init(conn:Connection)->Result<Self>{
-  conn.execute_batch("CREATE TABLE IF NOT EXISTS nikon_presets(sha256 TEXT PRIMARY KEY, file_name TEXT NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, status TEXT NOT NULL, bytes BLOB NOT NULL, favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN(0,1))); CREATE INDEX IF NOT EXISTS nikon_preset_name ON nikon_presets(name);").map_err(err)?;
+  conn.execute_batch("CREATE TABLE IF NOT EXISTS nikon_presets(sha256 TEXT PRIMARY KEY, file_name TEXT NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, status TEXT NOT NULL, bytes BLOB NOT NULL, favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN(0,1))); CREATE INDEX IF NOT EXISTS nikon_preset_name ON nikon_presets(name); CREATE TABLE IF NOT EXISTS nikon_metadata(sha256 TEXT PRIMARY KEY REFERENCES nikon_presets(sha256), category TEXT NOT NULL, tags TEXT NOT NULL); CREATE TABLE IF NOT EXISTS nikon_derivations(child_sha256 TEXT NOT NULL REFERENCES nikon_presets(sha256), parent_sha256 TEXT NOT NULL, PRIMARY KEY(child_sha256,parent_sha256)); PRAGMA foreign_keys=ON;").map_err(err)?;
   Ok(Self{conn})
  }
  pub fn insert(&self,name:&str,bytes:&[u8])->Result<bool>{
@@ -33,10 +33,10 @@ impl Store{
  }
  pub fn search(&self,q:&str,format:&str,favorite:bool,offset:u32)->Result<Value>{
   if q.len()>1024||!["","NP3","NCP","flexible_color","classic"].contains(&format){return Err("无效筛选条件".into());}
-  let filter=" WHERE (instr(lower(name),lower(?1))>0 OR instr(lower(file_name),lower(?1))>0 OR ?1='') AND (?2='' OR format=?2 OR status=?2 OR (?2='classic' AND status IN ('classic_np3_candidate','legacy_ncp_candidate'))) AND (?3=0 OR favorite=1)";
-  let total:i64=self.conn.query_row(&format!("SELECT count(*) FROM nikon_presets{filter}"),params![q,format,favorite],|r|r.get(0)).map_err(err)?;
-  let mut stmt=self.conn.prepare(&format!("SELECT sha256,file_name,name,format,status,length(bytes),favorite FROM nikon_presets{filter} ORDER BY favorite DESC,name COLLATE NOCASE,sha256 LIMIT 100 OFFSET ?4")).map_err(err)?;
-  let rows=stmt.query_map(params![q,format,favorite,offset],|r|Ok(json!({"sha256":r.get::<_,String>(0)?,"file_name":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"format":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"bytes":r.get::<_,i64>(5)?,"favorite":r.get::<_,bool>(6)?}))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
+  let filter=" WHERE (instr(lower(name),lower(?1))>0 OR instr(lower(file_name),lower(?1))>0 OR instr(lower(coalesce(category,'')),lower(?1))>0 OR instr(lower(coalesce(tags,'')),lower(?1))>0 OR ?1='') AND (?2='' OR format=?2 OR status=?2 OR (?2='classic' AND status IN ('classic_np3_candidate','legacy_ncp_candidate'))) AND (?3=0 OR favorite=1)";
+  let total:i64=self.conn.query_row(&format!("SELECT count(*) FROM nikon_presets LEFT JOIN nikon_metadata USING(sha256){filter}"),params![q,format,favorite],|r|r.get(0)).map_err(err)?;
+  let mut stmt=self.conn.prepare(&format!("SELECT sha256,file_name,name,format,status,length(bytes),favorite,coalesce(category,''),coalesce(tags,'[]') FROM nikon_presets LEFT JOIN nikon_metadata USING(sha256){filter} ORDER BY favorite DESC,name COLLATE NOCASE,sha256 LIMIT 100 OFFSET ?4")).map_err(err)?;
+  let rows=stmt.query_map(params![q,format,favorite,offset],|r|Ok(json!({"sha256":r.get::<_,String>(0)?,"file_name":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"format":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"bytes":r.get::<_,i64>(5)?,"favorite":r.get::<_,bool>(6)?,"category":r.get::<_,String>(7)?,"tags":serde_json::from_str::<Vec<String>>(&r.get::<_,String>(8)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(8,rusqlite::types::Type::Text,Box::new(e)))?}))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
   Ok(json!({"total":total,"offset":offset,"rows":rows}))
  }
  fn get(&self,id:&str)->Result<(String,Vec<u8>)>{
@@ -45,6 +45,27 @@ impl Store{
  }
  pub fn favorite(&self,id:&str,value:bool)->Result<()>{
   if self.conn.execute("UPDATE nikon_presets SET favorite=?1 WHERE sha256=?2",params![value,id]).map_err(err)?!=1{return Err("本地预设不存在".into());}Ok(())
+ }
+ pub fn metadata(&self,id:&str,category:&str,tags:&[String])->Result<()>{
+  self.get(id)?;
+  let category=category.trim();
+  if category.chars().count()>40||category.chars().any(char::is_control)||tags.len()>12{return Err("分类最多40字，标签最多12个".into());}
+  let mut unique=BTreeSet::new();
+  for t in tags{let t=t.trim();if t.is_empty()||t.chars().count()>32||t.chars().any(char::is_control){return Err("每个标签须为1–32字".into());}unique.insert(t);}
+  self.conn.execute("INSERT INTO nikon_metadata(sha256,category,tags) VALUES (?1,?2,?3) ON CONFLICT(sha256) DO UPDATE SET category=excluded.category,tags=excluded.tags",params![id,category,serde_json::to_string(&unique).map_err(err)?]).map_err(err)?;Ok(())
+ }
+ pub fn save_version(&self,name:&str,bytes:&[u8],parent:&str)->Result<Value>{
+  if parent.len()!=64||!parent.bytes().all(|v|v.is_ascii_hexdigit()){return Err("invalid parent hash".into());}
+  let id=digest(bytes);
+  let tx=self.conn.unchecked_transaction().map_err(err)?;
+  let added=self.insert(name,bytes)?;
+  if id!=parent{tx.execute("INSERT OR IGNORE INTO nikon_derivations(child_sha256,parent_sha256) VALUES (?1,?2)",params![id,parent]).map_err(err)?;}
+  tx.commit().map_err(err)?;
+  Ok(json!({"sha256":id,"added":added,"parent_sha256":parent,"derived":id!=parent}))
+ }
+ pub fn parents(&self,id:&str)->Result<Vec<String>>{
+  self.get(id)?;let mut s=self.conn.prepare("SELECT parent_sha256 FROM nikon_derivations WHERE child_sha256=?1 ORDER BY parent_sha256").map_err(err)?;
+  let rows=s.query_map([id],|r|r.get::<_,String>(0)).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;Ok(rows)
  }
  pub fn draft(&self,id:&str)->Result<Draft>{let(name,bytes)=self.get(id)?;Draft::from_bytes(name,&bytes)}
  pub fn compare(&self,left:&str,right:&str)->Result<Value>{
@@ -95,6 +116,13 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  #[test]fn store_dedup_compare(){let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);assert!(s.insert("a.NP3",&a).unwrap());assert!(!s.insert("alias",&a).unwrap());assert!(s.insert("b.NP3",&b).unwrap());assert!(s.insert("bad",b"bad").is_err());let x=digest(&a);let y=digest(&b);
  assert_eq!(s.search("Sample","NP3",false,0).unwrap()["total"],2);s.favorite(&x,true).unwrap();assert_eq!(s.search("","",true,0).unwrap()["total"],1);assert_eq!(s.search("","NCP",false,0).unwrap()["total"],0);
  let r=s.compare(&x,&y).unwrap();assert_eq!(r["differences"].as_array().unwrap().len(),1);assert_eq!(r["differences"][0]["field"],"parameters.contrast");assert_eq!(s.draft(&x).unwrap().review().unwrap()["token"],x);
+ }
+ #[test]fn metadata_and_version(){
+ let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);let x=digest(&a);let y=digest(&b);
+ s.insert("a.NP3",&a).unwrap();s.metadata(&x,"日系写真",&["清新".into(),"清新".into()]).unwrap();
+ let r=s.search("清新","",false,0).unwrap();assert_eq!(r["total"],1);assert_eq!(r["rows"][0]["tags"],json!(["清新"]));
+ assert!(s.save_version("b.NP3",&b,&x).unwrap()["added"]==true);assert_eq!(s.parents(&y).unwrap(),vec![x.clone()]);
+ assert!(s.save_version("same.NP3",&b,&x).unwrap()["added"]==false);assert_eq!(s.get(&x).unwrap().1,a);assert_eq!(s.get(&y).unwrap().1,b);
  }
  #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_corpus(){
   let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);let first=s.import(&files).unwrap();assert_eq!(first["failed"],0);let added=first["added"].as_u64().unwrap();assert_eq!(added+first["duplicates"].as_u64().unwrap(),282);assert!(added>0);let second=s.import(&files).unwrap();assert_eq!(second["duplicates"],282);assert_eq!(second["added"],0);

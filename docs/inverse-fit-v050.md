@@ -1,0 +1,9 @@
+# V0.50 integrity and perceptual audit
+
+V0.49 CI 47283731813, artifact 15817600128: 300/300 packages, 8/8 tests; 100/100 improved at each resolution increase against source LUT. Mean per-recipe LUT RMSE: 17/33/65 = 0.0013674854 / 0.0007716734 / 0.0003302045. Mean analytical RMSE = 0.0014227687 / 0.0007351903 / 0.0008025711 (recomputed from eight-decimal log rows). No roundtrip render difference at displayed 12-decimal precision. 33 is recommended for default tradeoff; 65 better matches the sampled LUT but does not recover lost analytical information.
+
+PTRFIT02: 8-byte magic, 32-byte canonical source lattice SHA-256, complete PTRFIT01 payload, 32-byte SHA-256 of all preceding bytes. Old PTRFIT01 reader remains available; no silent upgrade or unsupported source identity invention. Canonical source digest covers tag PTR-SOURCE-LUT01, size u32 LE, domain min/max f32 LE, red-fast f32 samples; not original file-byte digest. Checksum detects corruption, not malicious modification or authenticity. Assumed encoded display sRGB convention, not measured input profile. Source digest is the initial source, not a claim that edited parameters still reproduce it.
+
+VerifiedFit::bake creates ordinary bounded LUT with user-selected residual strength and 17/33/65 resolution. Signed residual is never directly exported as a conventional color LUT.
+
+CIEDE2000 (unit weights, assumed encoded sRGB -> XYZ D65 -> Lab D65) implemented with selected published Sharma et al. reference pairs; not a full ICC/device pipeline or visibility guarantee. Reference: https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/. Residual benchmark records mean/P95/max and count below 1 separately against interpolated source and analytical original on 23^3 offset grid for all 300 packages. Includes exact residual roundtrip, render tolerance, source match and corruption rejection. V0.50 pending CI; desktop integration and real LUT corpus remain open.

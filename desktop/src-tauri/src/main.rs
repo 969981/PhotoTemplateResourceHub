@@ -127,6 +127,10 @@ fn search_catalog(state:State<'_,CatalogState>,query:String,source:String,catego
  let db=state.0.lock().map_err(|e|e.to_string())?;core::catalog::search(&db,&query,&source,&category,offset)
 }
 #[tauri::command]
+fn compare_local_luts(state:State<'_,LocalState>,id:String,after:String)->core::Result<core::local_store::DuplicateReport>{
+ state.0.lock().map_err(|e|e.to_string())?.compare_local(&id,&after)
+}
+#[tauri::command]
 fn managed_local(state:State<'_,LocalState>)->core::Result<Vec<core::local_store::ManagedLocal>>{
  state.0.lock().map_err(|e|e.to_string())?.managed()
 }
@@ -216,4 +220,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,compare_local_luts,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

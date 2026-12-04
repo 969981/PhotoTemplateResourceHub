@@ -1,4 +1,5 @@
 //! Red-fast 3D LUT, trilinear sampling, and Hald layout conversion.
+pub mod fingerprint;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lut {
     size: usize,
@@ -22,6 +23,7 @@ impl Lut {
         Ok(Self{size,min,max,data})
     }
     pub fn size(&self)->usize {self.size}
+    pub fn domain(&self)->([f32;3],[f32;3]){(self.min,self.max)}
     pub fn samples(&self)->&[[f32;3]] {&self.data}
     /// Pure 3D .cube subset; 1D shapers and nonstandard directives fail closed.
     pub fn parse_cube(input:&str)->Result<Self,String>{

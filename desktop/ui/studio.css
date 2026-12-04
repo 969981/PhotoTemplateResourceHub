@@ -18,3 +18,5 @@
 .recipeHistoryButtons{display:grid;grid-template-columns:1fr 1fr;gap:6px}#recipePreviewState{overflow-wrap:anywhere}
 
 #localMeta{border:1px solid #50564e;padding:8px;margin:6px 0}#localMeta[hidden]{display:none}#localMeta input:not([type=checkbox]),#localMeta select,#localSearch,#localCategory{width:100%;min-width:0}#localBackupStatus{overflow-wrap:anywhere}#localManage,#localBackup{width:100%;margin:4px 0}
+
+#localCompare,#localCompareMore,#localCompareRows button{width:100%;margin:3px 0;overflow-wrap:anywhere}#localCompareInfo,#localCompareRows{overflow-wrap:anywhere}

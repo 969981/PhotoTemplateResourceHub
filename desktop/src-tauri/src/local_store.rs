@@ -15,6 +15,9 @@ pub struct Store{db:Connection,active:Option<Arc<Local>>}
 #[path="library_merge.rs"]
 mod library_merge;
 pub use library_merge::MergeReport;
+#[path="library_fingerprint.rs"]
+mod library_fingerprint;
+pub use library_fingerprint::DuplicateReport;
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;

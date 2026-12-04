@@ -420,7 +420,7 @@ function renderDictionary(){
 $("paramSearch").oninput=renderDictionary;$("paramFormat").onchange=renderDictionary;
 $("paramLoad").onclick=()=>exclusive(async()=>{const r=await invoke("parameter_dictionary");dictionaryRows=r.entries;renderDictionary()});
 
-function inverseEnabled(){for(const id of ['nativeArchiveSave','nativeArchiveRestore','nativeArchiveRepack'])$(id).disabled=busy||!$('nativeArchiveConsent').checked;$("inverseProfileInspect").disabled=busy;$("inverseProfileExport").disabled=busy||!inverseSession||!$("inverseProfileConsent").checked;const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
+function inverseEnabled(){$("inverseAssetSave").disabled=busy||!inverseSession?.linked_native;for(const id of ['nativeArchiveSave','nativeArchiveRestore','nativeArchiveRepack'])$(id).disabled=busy||!$('nativeArchiveConsent').checked;$("inverseProfileInspect").disabled=busy;$("inverseProfileExport").disabled=busy||!inverseSession||!$("inverseProfileConsent").checked;const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
 function inverseRecord(){
  if(!inverseSession)return;
  inverseHistory.record({parameters:inverseParams,strength:Number($("inverseStrength").value)});
@@ -474,7 +474,7 @@ function inverseFields(){
   for(const [k,n,min,max,step] of [["hue","色相",-45,45,.5],["saturation","饱和度",-1,1,.01],["lightness","明度",-.3,.3,.005]])field(d,n,h[k],min,max,step,v=>h[k]=v);
  }
 }
-function inverseInstall(r){if(!r)return;inverseSession=r;inverseParams=structuredClone(r.parameters);$("inverseStrength").value=100;$("inverseAmount").textContent="100%";$("inverseImage").removeAttribute("src");$("inverseStatus").textContent=r.metrics?"拟合完成 · RGB RMSE "+r.metrics.pure_rmse.toFixed(6)+" → "+r.metrics.compensated_rmse.toFixed(6):"PTRFIT02 校验通过 · 已恢复参数";$("inverseConversionAudit").textContent=r.metrics?.native_conversion?JSON.stringify(r.metrics.native_conversion,null,2):"";inverseHistory.reset({parameters:inverseParams,strength:100});inverseRevision++;inverseFields();inverseEnabled();}
+function inverseInstall(r){if(!r)return;inverseSession=r;inverseParams=structuredClone(r.parameters);$("inverseStrength").value=(r.strength??1)*100;$("inverseAmount").textContent=$("inverseStrength").value+"%";$("inverseImage").removeAttribute("src");$("inverseStatus").textContent=r.metrics?"拟合完成 · RGB RMSE "+r.metrics.pure_rmse.toFixed(6)+" → "+r.metrics.compensated_rmse.toFixed(6):"PTRFIT02 校验通过 · 已恢复参数";$("inverseConversionAudit").textContent=r.metrics?.native_conversion?JSON.stringify(r.metrics.native_conversion,null,2):"";inverseHistory.reset({parameters:inverseParams,strength:Number($("inverseStrength").value)});inverseRevision++;inverseFields();inverseEnabled();}
 function inverseArgs(){return {token:inverseSession.token,parameters:structuredClone(inverseParams),residualStrength:Number($("inverseStrength").value)/100};}
 function inverseRun(fn){return exclusive(async()=>{try{await fn();}catch(e){$("inverseStatus").textContent=String(e);throw e;}});}
 $("inverseConsent").onchange=inverseEnabled;
@@ -520,3 +520,9 @@ function nativeArchiveConvert(format){return inverseRun(async()=>{
 $("nativeArchiveSave").onclick=()=>nativeArchiveConvert("ptrrgb");
 $("nativeArchiveRestore").onclick=()=>nativeArchiveConvert("original");
 $("nativeArchiveRepack").onclick=()=>nativeArchiveConvert("repack");
+
+$("inverseAssetSave").onclick=()=>inverseRun(async()=>{
+ if(!inverseSession?.linked_native)return;
+ const ok=await invoke("save_linked_asset",inverseArgs());
+ $("inverseStatus").textContent=ok?"原始 Profile 与编辑版本已关联保存":"取消保存";
+});

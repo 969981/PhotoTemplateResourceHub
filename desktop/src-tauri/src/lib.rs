@@ -11,6 +11,7 @@ pub mod xmp_import;
 pub mod recipe_editor;
 pub mod nikon_editor;
 pub mod nikon_library;
+pub mod nikon_preview;
 pub type Result<T> = std::result::Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]

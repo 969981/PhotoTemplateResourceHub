@@ -1,0 +1,46 @@
+//! Nikon -> XMP -> display RGB 33^3 LUT. Not Nikon or Adobe rendering.
+use crate::{Result,Session,Edit,xmp_import::Pending};
+use nikon_core::Container;
+use serde_json::{Value,json};
+pub const ALGORITHM:&str="nikon-xmp-display-approx-v1";
+pub fn prepare(name:&str,bytes:&[u8])->Result<(Vec<u8>,Value)>{
+ let c=Container::parse(bytes)?;let info=c.recipe_json()?;
+ let classic=info["semantic_status"]!="flexible_color";
+ let xml=if classic{c.export_classic_xmp()?}else{c.export_xmp(true)?};
+ let p=Pending::from_bytes(name.into(),xml.as_bytes())?;
+ let mut losses=vec!["Nikon camera profile and RAW development not reproduced","Adobe rendering not reproduced","Sharpening, mid-range sharpening and clarity not applied"];
+ if classic{losses.push("Classic preset only partially mapped; monochrome conversion may be unsupported by the LUT engine");}
+ if !info["curve"].is_null(){losses.push("Stored 257-entry LUT sampled to 16 curve points");}
+ let report=json!({"algorithm":ALGORITHM,"source_sha256":info["sha256"],"classic_partial":classic,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected,"losses":losses,"grid_size":33,"nikon_equivalence_validated":false,"adobe_equivalence_validated":false});
+ Ok((p.cube()?,report))
+}
+pub fn render(s:&Session,name:&str,bytes:&[u8],strength:f32)->Result<Value>{
+ let(cube,report)=prepare(name,bytes)?;
+ let local=crate::catalog::parse_local(&cube,name,"cube")?;
+ let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
+ let rendered=crate::preview_selected(s,&edit,Some(&local))?;
+ Ok(json!({"name":name,"image":rendered,"report":report,"strength":strength}))
+}
+pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>{
+ if items.is_empty()||items.len()>4||!strength.is_finite()||!(0. ..=1.).contains(&strength){return Err("请选择1–4个预设，强度须为0–100%".into());}
+ let before=crate::opened(s)?;
+ let results:Vec<_>=items.into_iter().map(|(name,bytes)|match render(s,&name,&bytes,strength){Ok(v)=>v,Err(e)=>json!({"name":name,"error":e})}).collect();
+ Ok(json!({"source":before,"source_identity":s.identity,"results":results}))
+}
+#[cfg(test)]mod tests{
+ use super::*;use nikon_core::Record;
+ fn sample(sat:u8)->Vec<u8>{Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![sat,1]}]}.serialize().unwrap()}
+ #[test]fn lut_and_report(){
+ let(a,r)=prepare("neutral",&sample(128)).unwrap();let(b,_)=prepare("muted",&sample(78)).unwrap();assert_ne!(a,b);assert_eq!(r["grid_size"],33);assert_eq!(r["nikon_equivalence_validated"],false);assert!(r["mapped"].as_array().unwrap().iter().any(|v|v=="Saturation"));assert!(crate::catalog::parse_local(&b,"muted","cube").is_ok());
+ }
+ #[test]fn actual_image_preview(){
+ let im=image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(8,6,image::Rgba([180,80,30,255])));
+ let s=Session{full:im.clone(),preview:im,icc:vec![],name:"synthetic.png".into(),source:"test sRGB".into(),identity:"synthetic".into()};
+ let original=crate::opened(&s).unwrap().preview;
+ let zero=render(&s,"muted",&sample(78),0.).unwrap();assert_eq!(zero["image"]["url"],original);
+ let out=batch(&s,vec![("neutral".into(),sample(128)),("muted".into(),sample(78))],1.).unwrap();
+ assert_eq!(out["results"].as_array().unwrap().len(),2);
+ assert_ne!(out["results"][1]["image"]["url"],original);
+ assert_eq!(crate::opened(&s).unwrap().preview,original);
+ }
+}

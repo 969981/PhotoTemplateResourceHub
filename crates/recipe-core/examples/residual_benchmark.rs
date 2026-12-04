@@ -49,7 +49,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
                 json!({"mean":d.iter().sum::<f64>()/n as f64,"p95":d[(0.95*n as f64).ceil() as usize-1],
                     "max":d[n-1],"below_1":d.iter().filter(|&&x|x<1.).count(),"points":n})
             });
-            eprintln!("{} grid={}{} lut_rmse={:.8} analytical_rmse={:.8} bytes={} roundtrip_max={:.12} de_lut_mean={:.8} de_lut_p95={:.8} de_analytical_mean={:.8}",recipe.id,n,rmse[0],rmse[1],bytes.len(),roundtrip_max,summary[0]["mean"].as_f64().unwrap(),summary[0]["p95"].as_f64().unwrap(),summary[1]["mean"].as_f64().unwrap());
+            eprintln!("{} grid={} lut_rmse={:.8} analytical_rmse={:.8} bytes={} roundtrip_max={:.12} de_lut_mean={:.8} de_lut_p95={:.8} de_analytical_mean={:.8}",recipe.id,n,rmse[0],rmse[1],bytes.len(),roundtrip_max,summary[0]["mean"].as_f64().unwrap(),summary[0]["p95"].as_f64().unwrap(),summary[1]["mean"].as_f64().unwrap());
             results.push(json!({"grid":n,"bytes":bytes.len(),"lut_rmse":rmse[0],"analytical_rmse":rmse[1],
                 "lut_max":max[0],"analytical_max":max[1],"roundtrip_max":roundtrip_max,"delta_e00_lut":summary[0],"delta_e00_analytical":summary[1]}));
         }

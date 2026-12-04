@@ -20,7 +20,18 @@ pub struct Shape{pub hsl:Vec<recipe_core::Band>,pub curves:recipe_core::Curves}
 pub struct Portable{pub schema_version:String,pub algorithm:String,pub name:String,pub input_color_space:String,pub output_color_space:String,pub recipe_sha256:String,pub draft:Draft}
 const SCALARS:[(&str,&str,f64,f64);5]=[("exposure","曝光（EV）",-2.,2.),("contrast","对比度倍率",0.2,2.),("saturation","饱和度倍率",0.,2.),("lift","黑场抬升",0.,0.25),("skin_protection","肤色色相保护",0.,1.)];
 const VECTORS:[(&str,&str,f64,f64);3]=[("gain","增益",0.5,1.5),("shadows","阴影",-0.2,0.2),("highlights","高光",-0.2,0.2)];
+#[derive(Clone,Debug,Serialize)]
+pub struct HistoryParent{pub local_id:String,pub recipe_sha256:String,pub name:String}
 impl Draft{
+ pub fn restore_history(id:&str,report:&serde_json::Value)->Result<(String,Self,HistoryParent)>{
+  if report["schema_version"]!="1.0"||report["algorithm"]!=ALGORITHM||report["local_id"].as_str()!=Some(id){return Err("历史配方版本不兼容".into());}
+  let name=validate_name(report["name"].as_str().ok_or("missing name")?)?;
+  let draft:Draft=serde_json::from_value(report["draft"].clone()).map_err(err)?;
+  draft.parameters.validate()?;
+  let fingerprint=draft.token()?;
+  if report["recipe_sha256"].as_str()!=Some(fingerprint.as_str())||format!("local:{:x}",Sha256::digest(draft.cube()?))!=id{return Err("历史配方与 LUT 哈希不一致".into());}
+  Ok((name.clone(),draft,HistoryParent{local_id:id.into(),recipe_sha256:fingerprint,name}))
+ }
  pub fn new(source:&str)->Result<Self>{
   let parameters=if source=="neutral"{Parameters{exposure:0.,contrast:1.,saturation:1.,lift:0.,gain:[1.;3],shadows:[0.;3],highlights:[0.;3],curves:Default::default(),hsl:vec![],skin_protection:0.}}
   else{recipe_core::catalog().map_err(err)?.recipes.into_iter().find(|r|r.id==source).ok_or("unknown built-in recipe")?.parameters};

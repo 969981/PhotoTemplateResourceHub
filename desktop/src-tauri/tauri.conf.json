@@ -1,6 +1,6 @@
 {
   "productName": "PhotoTemplate Studio",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "identifier": "com.phototemplate.studio",
   "build": {
     "frontendDist": "../ui"

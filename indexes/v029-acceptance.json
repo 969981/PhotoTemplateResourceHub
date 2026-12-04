@@ -1,0 +1,16 @@
+{
+  "revision": "ab72434598a591a88234bc4bcbd479ee9b66f9af",
+  "runs": [
+    {
+      "id": 47233557982,
+      "status": "success"
+    },
+    {
+      "id": 47233558038,
+      "status": "success"
+    }
+  ],
+  "all_passed": true,
+  "desktop_log_detail": "read_timeout_at_initial_check",
+  "actual_webview_interaction": "not_tested"
+}

@@ -7,14 +7,14 @@ struct LocalState(Mutex<core::local_store::Store>);
 #[derive(Default)]
 struct PendingXmp(Mutex<Option<core::xmp_import::Pending>>);
 #[derive(Default)]
-struct AuthoredState(Mutex<Option<core::recipe_editor::Draft>>);
+struct AuthoredState(Mutex<Option<(core::recipe_editor::Draft,Option<core::recipe_editor::HistoryParent>)>>);
 #[tauri::command]
 fn begin_recipe(state:State<'_,AuthoredState>,source:String)->core::Result<core::recipe_editor::Review>{
  let draft=core::recipe_editor::Draft::new(&source)?;let review=draft.review()?;
- *state.0.lock().map_err(|e|e.to_string())?=Some(draft);Ok(review)
+ *state.0.lock().map_err(|e|e.to_string())?=Some((draft,None));Ok(review)
 }
 fn authored_draft(state:&AuthoredState,token:&str)->core::Result<core::recipe_editor::Draft>{
- let g=state.0.lock().map_err(|e|e.to_string())?;let d=g.as_ref().ok_or("没有自主配方草稿")?;
+ let g=state.0.lock().map_err(|e|e.to_string())?;let (d,_)=g.as_ref().ok_or("没有自主配方草稿")?;
  if d.token()?!=token{return Err("草稿已变化".into());}Ok(d.clone())
 }
 #[tauri::command]
@@ -25,7 +25,10 @@ async fn preview_recipe(state:State<'_,AuthoredState>,photo:State<'_,AppState>,t
 }
 #[tauri::command]
 fn save_recipe(state:State<'_,AuthoredState>,local:State<'_,LocalState>,token:String,changes:BTreeMap<String,f64>,shape:Option<core::recipe_editor::Shape>,name:String)->core::Result<core::catalog::LocalInfo>{
- let d=authored_draft(&state,&token)?;local.0.lock().map_err(|e|e.to_string())?.save_authored_full(&d,&changes,shape.as_ref(),&name)
+ let guard=state.0.lock().map_err(|e|e.to_string())?;
+ let (d,parent)=guard.as_ref().ok_or("没有自主配方草稿")?;
+ if d.token()?!=token{return Err("草稿已变化".into());}
+ local.0.lock().map_err(|e|e.to_string())?.save_authored_child(d,&changes,shape.as_ref(),&name,parent.as_ref())
 }
 #[tauri::command]
 async fn export_recipe_file(state:State<'_,AuthoredState>,token:String,changes:BTreeMap<String,f64>,shape:Option<core::recipe_editor::Shape>,name:String,format:String,size:usize)->core::Result<bool>{
@@ -48,8 +51,16 @@ async fn import_recipe_file(state:State<'_,AuthoredState>)->core::Result<Option<
   let mut data=Vec::new();std::fs::File::open(path).map_err(|e|e.to_string())?.take(256*1024+1).read_to_end(&mut data).map_err(|e|e.to_string())?;
   core::recipe_editor::Portable::decode(&data).map(Some)
  }).await.map_err(|e|e.to_string())??;
- if let Some(p)=result{let review=p.draft.review()?;*state.0.lock().map_err(|e|e.to_string())?=Some(p.draft);Ok(Some((p.name,review)))}else{Ok(None)}
+ if let Some(p)=result{let review=p.draft.review()?;*state.0.lock().map_err(|e|e.to_string())?=Some((p.draft,None));Ok(Some((p.name,review)))}else{Ok(None)}
 }
+#[tauri::command]
+fn reopen_authored(state:State<'_,AuthoredState>,local:State<'_,LocalState>,id:String,index:usize)->core::Result<(String,core::recipe_editor::Review)>{
+ let mut guard=state.0.lock().map_err(|e|e.to_string())?;
+ let (name,draft,parent)=local.0.lock().map_err(|e|e.to_string())?.reopen_authored(&id,index)?;
+ let review=draft.review()?;*guard=Some((draft,Some(parent)));Ok((name,review))
+}
+#[tauri::command]
+fn authored_parents(local:State<'_,LocalState>,id:String)->core::Result<Vec<serde_json::Value>>{local.0.lock().map_err(|e|e.to_string())?.authored_parents(&id)}
 #[tauri::command]
 fn authored_reports(local:State<'_,LocalState>,id:String)->core::Result<Vec<serde_json::Value>>{local.0.lock().map_err(|e|e.to_string())?.authored_reports(&id)}
 #[tauri::command]
@@ -186,4 +197,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

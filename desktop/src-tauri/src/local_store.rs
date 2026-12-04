@@ -12,6 +12,7 @@ impl Store{
   CREATE TABLE IF NOT EXISTS xmp_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,source_name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm));
   CREATE TABLE IF NOT EXISTS xmp_edit_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,edit_sha256 TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm,edit_sha256));
   CREATE TABLE IF NOT EXISTS authored_recipe(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name));
+  CREATE TABLE IF NOT EXISTS authored_lineage(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,parent_local_id TEXT NOT NULL REFERENCES local_lut(id),parent_recipe_sha256 TEXT NOT NULL,parent_name TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -63,18 +64,35 @@ impl Store{
   self.save_authored_full(base,changes,None,name)
  }
  pub fn save_authored_full(&mut self,base:&crate::recipe_editor::Draft,changes:&BTreeMap<String,f64>,shape:Option<&crate::recipe_editor::Shape>,name:&str)->Result<LocalInfo>{
+  self.save_authored_child(base,changes,shape,name,None)
+ }
+ pub fn save_authored_child(&mut self,base:&crate::recipe_editor::Draft,changes:&BTreeMap<String,f64>,shape:Option<&crate::recipe_editor::Shape>,name:&str,parent:Option<&crate::recipe_editor::HistoryParent>)->Result<LocalInfo>{
   let name=crate::recipe_editor::validate_name(name)?;let draft=base.edited_full(changes,shape)?;let data=draft.cube()?;
   let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();let fingerprint=draft.token()?;
-  let report=serde_json::to_string(&serde_json::json!({"schema_version":"1.0","algorithm":crate::recipe_editor::ALGORITHM,"name":name,"recipe_sha256":fingerprint,"draft":draft,"base":base,"changes":changes,"shape":shape,"local_id":id})).map_err(err)?;
+  let report=serde_json::to_string(&serde_json::json!({"schema_version":"1.0","algorithm":crate::recipe_editor::ALGORITHM,"name":name,"recipe_sha256":fingerprint,"draft":draft,"base":base,"changes":changes,"shape":shape,"parent":parent,"local_id":id})).map_err(err)?;
   let tx=self.db.transaction().map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO authored_recipe VALUES(?1,?2,?3,?4)",params![id,fingerprint,name,report]).map_err(err)?;
+  if let Some(p)=parent{if id!=p.local_id||fingerprint!=p.recipe_sha256||name!=p.name{
+   tx.execute("INSERT OR IGNORE INTO authored_lineage VALUES(?1,?2,?3,?4,?5,?6)",params![id,fingerprint,name,p.local_id,p.recipe_sha256,p.name]).map_err(err)?;
+  }}
   tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
  }
  pub fn authored_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
   let mut st=self.db.prepare("SELECT report_json FROM authored_recipe WHERE local_id=?1 ORDER BY recipe_sha256,name LIMIT 32").map_err(err)?;
   let rows=st.query_map(params![id],|r|r.get::<_,String>(0)).map_err(err)?;
   let mut out=Vec::new();for row in rows{out.push(serde_json::from_str(&row.map_err(err)?).map_err(err)?);}Ok(out)
+ }
+ pub fn reopen_authored(&mut self,id:&str,index:usize)->Result<(String,crate::recipe_editor::Draft,crate::recipe_editor::HistoryParent)>{
+  if index>=32{return Err("invalid provenance index".into());}
+  self.active=None;self.get(id)?;
+  let row=self.authored_reports(id)?.into_iter().nth(index).ok_or("没有对应自主配方记录")?;
+  crate::recipe_editor::Draft::restore_history(id,&row)
+ }
+ pub fn authored_parents(&self,id:&str)->Result<Vec<serde_json::Value>>{
+  let mut st=self.db.prepare("SELECT recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name FROM authored_lineage WHERE local_id=?1 ORDER BY recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name LIMIT 128").map_err(err)?;
+  let rows=st.query_map(params![id],|r|Ok(serde_json::json!({"recipe_sha256":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"parent_local_id":r.get::<_,String>(2)?,"parent_recipe_sha256":r.get::<_,String>(3)?,"parent_name":r.get::<_,String>(4)?}))).map_err(err)?;
+  rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
  }
  pub fn xmp_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
   let mut st=self.db.prepare("SELECT report_json FROM (SELECT report_json,source_sha256,algorithm,'' AS edit_sha256 FROM xmp_origin WHERE local_id=?1 UNION ALL SELECT report_json,source_sha256,algorithm,edit_sha256 FROM xmp_edit_origin WHERE local_id=?1) ORDER BY source_sha256,algorithm,edit_sha256 LIMIT 32").map_err(err)?;
@@ -166,6 +184,17 @@ mod tests{
   let portable=crate::recipe_editor::Portable::new(&result,"我的配方").unwrap();
   let recovered=crate::recipe_editor::Portable::decode(&serde_json::to_vec(&portable).unwrap()).unwrap();assert_eq!(recovered.draft.cube().unwrap(),result.cube().unwrap());
   assert_eq!(store.authored_reports(&local.id).unwrap()[0]["draft"]["parameters"]["hsl"][0]["center"],120.);
+ }
+ #[test]fn authored_history_verified_and_chained(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();let d=crate::recipe_editor::Draft::new("neutral").unwrap();
+  let a=store.save_authored(&d,&BTreeMap::from([("exposure".into(),0.4)]),"原始").unwrap();
+  let (name,base,parent)=store.reopen_authored(&a.id,0).unwrap();assert_eq!(name,"原始");assert_eq!(base.parameters.exposure,0.4);
+  let b=store.save_authored_child(&base,&BTreeMap::from([("exposure".into(),0.7)]),None,"派生",Some(&parent)).unwrap();
+  assert_ne!(a.id,b.id);let (_,reopened,_)=store.reopen_authored(&b.id,0).unwrap();assert_eq!(reopened.parameters.exposure,0.7);
+  let edges=store.authored_parents(&b.id).unwrap();assert_eq!(edges.len(),1);assert_eq!(edges[0]["parent_local_id"],a.id);
+  assert_eq!(store.save_authored_child(&base,&BTreeMap::new(),None,"原始",Some(&parent)).unwrap().id,a.id);assert!(store.authored_parents(&a.id).unwrap().is_empty());
+  let mut bad=store.authored_reports(&a.id).unwrap().remove(0);bad["draft"]["parameters"]["exposure"]=serde_json::json!(0.9);
+  assert!(crate::recipe_editor::Draft::restore_history(&a.id,&bad).is_err());assert!(store.reopen_authored(&a.id,31).is_err());
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

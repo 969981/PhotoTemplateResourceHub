@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {EditHistory} from "./edit-history.mjs";
+const h=new EditHistory(2);
+const a={changes:{exposure:0.1},shape:{hsl:[{center:60}],curves:{}}};
+h.record(a);a.shape.hsl[0].center=20;
+assert.equal(h.current.shape.hsl[0].center,60);
+h.record({changes:{exposure:0.2},shape:null});
+h.record({changes:{exposure:0.3},shape:null});
+assert.equal(h.past.length,2);
+assert.equal(h.undo().changes.exposure,0.2);
+assert.equal(h.undo().changes.exposure,0.1);
+assert.equal(h.undo(),null);
+assert.equal(h.redo().changes.exposure,0.2);
+h.record({changes:{exposure:0.4},shape:null});assert.equal(h.redo(),null);
+assert.equal(h.record(h.current),false);
+h.reset({changes:{},shape:null});assert.equal(h.undo(),null);
+console.log("bounded edit history: pass");

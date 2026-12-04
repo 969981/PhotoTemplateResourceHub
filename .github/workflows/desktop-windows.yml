@@ -44,6 +44,8 @@ jobs:
           print(f"Nikon frontend bindings: {len(used)} IDs, {len(commands)} commands")
           PY
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib synthetic_fit_pixel_closed_loop -- --nocapture
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib synthetic_mixed_pixel_closed_loop -- --nocapture
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_calibration::tests::full_response_scan -- --ignored --nocapture
       - uses: actions/checkout@v4
         with:

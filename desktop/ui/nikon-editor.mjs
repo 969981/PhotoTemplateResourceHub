@@ -370,4 +370,15 @@ $("nikonSyntheticFit").onclick=()=>run(async()=>{
  calibrationTable(["系数","初始","已知目标","反求候选","范围归一化误差"],r.coefficients.map(v=>[v.field,v.initial.toFixed(6),v.target.toFixed(6),v.fitted.toFixed(6),v.normalized_range_error.toFixed(6)]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("合成闭环：训练 ΔE00 "+r.training_before.toFixed(4)+" → "+r.training_after.toFixed(4)+"；留出 "+r.holdout_before.toFixed(4)+" → "+r.holdout_after.toFixed(4)+" · 非原厂数据")
 });
+
+$("nikonMixedFit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_mixed_fit");
+ calibrationTable(["系数","初始","已知目标","反求候选","范围归一化误差"],r.coefficients.map(v=>[v.field,v.initial.toFixed(6),v.target.toFixed(6),v.fitted.toFixed(6),v.normalized_range_error.toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("混合参数：训练 ΔE00 "+r.training_before.toFixed(4)+" → "+r.training_after.toFixed(4)+"；留出 "+r.holdout_before.toFixed(4)+" → "+r.holdout_after.toFixed(4)+" · 非原厂数据")
+});
+$("nikonConfigCompare").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_config_compare");if(!r){status("已取消候选配置对照");return}
+ calibrationTable(["模式","平均 ΔE00","中位 ΔE00","平均区域 RMSE"],r.report.results.map(v=>[v.mode,v.summary.mean_patch_delta_e00_d65.toFixed(5),v.summary.median_patch_delta_e00_d65.toFixed(5),v.summary.mean_region_rgb_rmse.toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r.report,null,2);status("候选对照 ΔE00 变化 "+r.report.delta_e00_change.toFixed(5)+" · 未启用 · "+(r.saved?"已另存":"未保存"))
+});
 controls();

@@ -1,0 +1,39 @@
+name: LUT inverse fit benchmark
+on:
+  pull_request:
+    paths:
+      - 'crates/recipe-core/**'
+      - 'crates/lut-core/**'
+      - 'recipes/chinese-styles.json'
+      - '.github/workflows/inverse-fit-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked -p recipe-core
+      - run: cargo run --locked --release -p recipe-core --example inverse_fit_benchmark -- inverse-fit-report.json
+      - name: Summarize results
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          with open('inverse-fit-report.json') as f:
+              r=json.load(f)
+          print('## Blind fit benchmark')
+          print('Recipes:', r['recipes'], '| Residual improved:', r['residual_improved'])
+          print('| Metric | Mean | Median | P95 | Worst |')
+          print('|---|---:|---:|---:|---:|')
+          for k in ('pure_rmse','compensated_rmse','analytical_compensated_rmse'):
+              m=r[k]
+              print('|',k,'|',' | '.join(f"{m[x]:.6f}" for x in ('mean','median','p95','max')),'|')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inverse-fit-report
+          path: inverse-fit-report.json
+          if-no-files-found: error

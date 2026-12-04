@@ -381,4 +381,10 @@ $("nikonConfigCompare").onclick=()=>run(async()=>{
  calibrationTable(["模式","平均 ΔE00","中位 ΔE00","平均区域 RMSE"],r.report.results.map(v=>[v.mode,v.summary.mean_patch_delta_e00_d65.toFixed(5),v.summary.median_patch_delta_e00_d65.toFixed(5),v.summary.mean_region_rgb_rmse.toFixed(6)]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r.report,null,2);status("候选对照 ΔE00 变化 "+r.report.delta_e00_change.toFixed(5)+" · 未启用 · "+(r.saved?"已另存":"未保存"))
 });
+
+$("nikonAdaptiveFit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_adaptive_fit");
+ calibrationTable(["系数","目标","细化候选","范围归一化误差","局部响应 RMS"],r.coefficients.map((v,i)=>[v.field,v.target.toFixed(7),v.fitted.toFixed(7),v.normalized_range_error.toFixed(6),r.identifiability.response_rms[i].toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("训练 ΔE00 "+r.training_before.toFixed(5)+" → "+r.coarse_training_after.toFixed(5)+" → "+r.training_after.toFixed(5)+" · 局部秩 "+r.identifiability.rank+"/4 · 合成数据")
+});
 controls();

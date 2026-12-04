@@ -217,6 +217,71 @@ fn search(mut score:impl FnMut(Coefficients)->Result<f64>)->Result<(Coefficients
  }
  Ok((best,initial,loss,trace))
 }
+
+/// Continue a coarse search without consulting holdout data. Four smaller
+/// passes, deterministic candidate ordering and a hard 49-evaluation ceiling.
+fn refine(mut best:Coefficients,mut loss:f64,mut trace:Vec<Value>,mut score:impl FnMut(Coefficients)->Result<f64>)->Result<(Coefficients,f64,Vec<Value>)>{
+ for round in 2..6{
+  for i in 0..4{
+   let start=best.values();let (lo,hi)=Coefficients::BOUNDS[i];
+   let step=(hi-lo)/4./2_f64.powi(round);
+   for sign in [-1.,1.]{
+    let mut v=start;v[i]=(v[i]+sign*step).clamp(lo,hi);
+    if v[i]==start[i]{continue;}
+    if trace.len()>=49{return Ok((best,loss,trace));}
+    let cfg=Coefficients::from_values(v)?;let candidate=score(cfg)?;
+    if !candidate.is_finite(){return Err("nonfinite candidate objective".into());}
+    let accepted=candidate+1e-12<loss;
+    if accepted{best=cfg;loss=candidate;}
+    trace.push(json!({"round":round+1,"coordinate":i,"coefficients":cfg,"train_loss":candidate,"accepted":accepted}));
+   }
+  }
+ }
+ Ok((best,loss,trace))
+}
+/// Local finite difference of encoded RGB patch means with respect to
+/// normalized coefficient coordinates. Not a global uniqueness proof.
+fn patch_vector(data:&[Loaded],cfg:Coefficients)->Result<Vec<f64>>{
+ let mut values=Vec::new();
+ for d in data{
+  let im=configured_image(d,cfg)?;
+  for roi in &d.manifest.regions{
+   let m=measure(&im,&d.reference.image,roi)?;
+   let channels=m["predicted_mean_srgb"].as_array().ok_or("missing patch mean")?;
+   for v in channels{values.push(v.as_f64().ok_or("invalid patch mean")?);}
+  }
+ }
+ if values.is_empty(){return Err("no patch samples".into());}Ok(values)
+}
+fn local_identifiability(data:&[Loaded],cfg:Coefficients)->Result<Value>{
+ let mut columns=Vec::new();
+ for i in 0..4{
+  let (lo,hi)=Coefficients::BOUNDS[i];let span=hi-lo;
+  let mut a=cfg.values();let mut b=a;
+  a[i]=(a[i]-span*0.01).max(lo);b[i]=(b[i]+span*0.01).min(hi);
+  let width=(b[i]-a[i])/span;
+  let x=patch_vector(data,Coefficients::from_values(a)?)?;
+  let y=patch_vector(data,Coefficients::from_values(b)?)?;
+  if x.len()!=y.len()||width<=0.{return Err("invalid finite difference".into());}
+  columns.push(x.into_iter().zip(y).map(|(x,y)|(y-x)/width).collect::<Vec<_>>());
+ }
+ let n=columns[0].len();let mut gram=[[0.;4];4];
+ for i in 0..4{for j in 0..4{gram[i][j]=columns[i].iter().zip(&columns[j]).map(|(a,b)|a*b).sum::<f64>()/n as f64;}}
+ let rms=std::array::from_fn::<_,4,_>(|i|gram[i][i].sqrt());
+ let correlations:Vec<Vec<Option<f64>>>=(0..4).map(|i|(0..4).map(|j|if rms[i]>1e-12&&rms[j]>1e-12{Some((gram[i][j]/(rms[i]*rms[j])).clamp(-1.,1.))}else{None}).collect()).collect();
+ // Modified Gram-Schmidt with a second orthogonalization pass. Rank depends
+ // on the explicit relative residual tolerance and the tested scenes.
+ let max=rms.iter().copied().fold(0.0f64,f64::max)*(n as f64).sqrt();
+ let tol=max*1e-6;let mut basis:Vec<Vec<f64>>=Vec::new();let mut residuals=Vec::new();
+ for col in &columns{
+  let mut v=col.clone();
+  for _ in 0..2{for q in &basis{let dot=v.iter().zip(q).map(|(a,b)|a*b).sum::<f64>();for (a,b) in v.iter_mut().zip(q){*a-=dot*b;}}}
+  let norm=v.iter().map(|x|x*x).sum::<f64>().sqrt();residuals.push(norm);
+  if norm>tol&&norm>0.{for x in &mut v{*x/=norm;}basis.push(v);}
+ }
+ Ok(json!({"method":"normalized-coordinate finite difference; twice reorthogonalized Gram-Schmidt","fields":["contrast","saturation","hsl_hue","grade_chroma"],"patch_channel_samples":n,"normalized_coordinate_step":0.01,"response_rms":rms,"gram":gram,"correlations":correlations,"rank":basis.len(),"rank_tolerance":tol,"orthogonal_residual_norms":residuals,"additional_evaluations":8,"warning":"Local numerical rank on the synthetic training data only; depends on probes, quantization, parameter point and tolerance; not global uniqueness or a camera result."}))
+}
+
 pub fn fit(path:&Path)->Result<Value>{
  let(train,hold,manifest_sha)=fit_load(path)?;
  let (candidate,train_before,train_after,trace)=search(|c|objective(&train,c))?;
@@ -233,10 +298,12 @@ pub fn fit(path:&Path)->Result<Value>{
 /// is identifiable without parameter interactions in this benchmark.
 pub fn synthetic_fit_benchmark()->Result<Value>{synthetic_fit_case(false)}
 pub fn synthetic_mixed_fit_benchmark()->Result<Value>{synthetic_fit_case(true)}
-fn synthetic_fit_case(mixed:bool)->Result<Value>{
+fn synthetic_fit_case(mixed:bool)->Result<Value>{synthetic_fit_run(mixed,false)}
+pub fn synthetic_adaptive_fit()->Result<Value>{synthetic_fit_run(true,true)}
+fn synthetic_fit_run(mixed:bool,adaptive:bool)->Result<Value>{
  use nikon_core::{Container,Record};
  use image::{ImageBuffer,Rgba};
- let target=Coefficients{contrast:0.0075,saturation:0.00775,hsl_hue:0.34375,grade_chroma:0.002875};
+ let target=if adaptive{Coefficients{contrast:0.00693,saturation:0.00731,hsl_hue:0.367,grade_chroma:0.00263}}else{Coefficients{contrast:0.0075,saturation:0.00775,hsl_hue:0.34375,grade_chroma:0.002875}};
  let mut data=[Vec::new(),Vec::new()];
  for split in 0..2{
   for field in 0..4{
@@ -268,14 +335,16 @@ fn synthetic_fit_case(mixed:bool)->Result<Value>{
   }
  }
  let [train,hold]=data;
- let (candidate,before,after,trace)=search(|c|objective(&train,c))?;
+ let (coarse,before,coarse_loss,coarse_trace)=search(|c|objective(&train,c))?;
+ let (candidate,after,trace)=if adaptive{refine(coarse,coarse_loss,coarse_trace,|c|objective(&train,c))?}else{(coarse,coarse_loss,coarse_trace)};
+ let identifiability=if adaptive{Some(local_identifiability(&train,candidate)?)}else{None};
  let hold_before=objective(&hold,Coefficients::default())?;let hold_after=objective(&hold,candidate)?;
  let truth=target.values();let found=candidate.values();let initial=Coefficients::default().values();
  let rows:Vec<_>=["contrast","saturation","hsl_hue","grade_chroma"].into_iter().enumerate().map(|(i,key)|{
   let span=Coefficients::BOUNDS[i].1-Coefficients::BOUNDS[i].0;
   json!({"field":key,"target":truth[i],"initial":initial[i],"fitted":found[i],"absolute_error":(found[i]-truth[i]).abs(),"normalized_range_error":(found[i]-truth[i]).abs()/span})
  }).collect();
- Ok(json!({"schema_version":"nikon-synthetic-fit-v1","benchmark":if mixed{"mixed_factors"}else{"isolated_factors"},"reference_origin":"synthetic_test","training_scenes":1,"holdout_scenes":1,"training_presets":4,"holdout_presets":4,"patches_per_image":64,"target_coefficients":target,"candidate_coefficients":candidate,"coefficients":rows,"training_before":before,"training_after":after,"holdout_before":hold_before,"holdout_after":hold_after,"training_evaluations":trace.len(),"trace":trace,"applied":false,"warning":"Generated by the same model with known coefficients and distinct synthetic RGB grids. Mixed-factor benchmark activates all four controls simultaneously. No Nikon measurements or proof of real-world generalization."}))
+ Ok(json!({"schema_version":"nikon-synthetic-fit-v1","benchmark":if adaptive{"off_grid_adaptive"}else if mixed{"mixed_factors"}else{"isolated_factors"},"coarse_training_after":coarse_loss,"coarse_coefficients":coarse,"identifiability":identifiability,"reference_origin":"synthetic_test","training_scenes":1,"holdout_scenes":1,"training_presets":4,"holdout_presets":4,"patches_per_image":64,"target_coefficients":target,"candidate_coefficients":candidate,"coefficients":rows,"training_before":before,"training_after":after,"holdout_before":hold_before,"holdout_after":hold_after,"training_evaluations":trace.len(),"trace":trace,"applied":false,"warning":"Generated by the same model with known coefficients and distinct synthetic RGB grids. Mixed-factor benchmark activates all four controls simultaneously. No Nikon measurements or proof of real-world generalization."}))
 }
 
 
@@ -343,6 +412,15 @@ pub fn compare_config(manifest:&Path,config:&CalibrationConfig)->Result<Value>{
  assert!(report["training_evaluations"].as_u64().unwrap()<=17);
  assert!(report["coefficients"].as_array().unwrap().iter().all(|v|v["normalized_range_error"].as_f64().unwrap().is_finite()));
  println!("Nikon mixed fit benchmark: {}",json!({"training_before":report["training_before"],"training_after":report["training_after"],"holdout_before":report["holdout_before"],"holdout_after":report["holdout_after"],"training_evaluations":report["training_evaluations"],"coefficients":report["coefficients"]}));
+ }
+ #[test]#[ignore="explicit adaptive synthetic benchmark"]fn synthetic_adaptive_off_grid(){
+ let r=synthetic_adaptive_fit().unwrap();
+ assert_eq!(r["benchmark"],"off_grid_adaptive");assert!(r["training_after"].as_f64().unwrap()<r["coarse_training_after"].as_f64().unwrap());
+ assert!(r["holdout_after"].as_f64().unwrap()<r["holdout_before"].as_f64().unwrap());
+ assert!(r["training_evaluations"].as_u64().unwrap()<=49);
+ assert_eq!(r["identifiability"]["rank"],4);assert_eq!(r["identifiability"]["patch_channel_samples"],768);
+ for row in r["coefficients"].as_array().unwrap(){assert!(row["normalized_range_error"].as_f64().unwrap()<0.05,"off-grid residual: {row}");}
+ println!("Nikon adaptive fit benchmark: {}",json!({"training_before":r["training_before"],"coarse_training_after":r["coarse_training_after"],"training_after":r["training_after"],"holdout_before":r["holdout_before"],"holdout_after":r["holdout_after"],"training_evaluations":r["training_evaluations"],"coefficients":r["coefficients"],"identifiability":r["identifiability"]}));
  }
  #[test]fn configuration_digest_and_bounds(){
  let coeff=Coefficients::default();

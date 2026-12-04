@@ -176,4 +176,18 @@ $("nikonThumbs").onclick=()=>run(async()=>{
  status("固定 RGB 色卡近似预览 · 非实际照片")
 });
 
+
+function styleThreshold(){const v=$("nikonStyleThreshold");if(!v.checkValidity()||!Number.isFinite(v.valueAsNumber))throw Error("请输入有效距离阈值");return v.valueAsNumber}
+$("nikonStyleAnalyze").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_style_analysis",{threshold:styleThreshold()});
+ const summary=$("nikonStyleSummary");summary.textContent="有效 "+r.count+"/"+r.library_count+" · 同模式对 "+r.comparable_pairs+" · 跨模式不比较 "+r.cross_mode_pairs+" · 零距离 "+r.zero_distance_pairs+" · 近似对 "+r.near_pairs+" · 分组 "+r.clusters.length+" · 缓存命中 "+r.cache_hits;
+ const byId=new Map(r.entries.map(e=>[e.sha256,e]));const root=$("nikonStyleGroups");root.replaceChildren();
+ for(const group of r.clusters){const el=document.createElement("figure"),title=document.createElement("figcaption"),desc=document.createElement("p");title.textContent="组 "+group.group+" · "+group.medoid_name;desc.textContent=group.members.length+" 项 · 最大距离 "+group.diameter.toFixed(5);el.append(title,desc,button("选择组内预设",()=>{libSelected.clear();for(const id of group.members)libSelected.add(id);renderLibrary()}));const names=document.createElement("details"),heading=document.createElement("summary");heading.textContent="成员";names.append(heading);for(const id of group.members){const p=document.createElement("p");p.textContent=byId.get(id)?.name||id;names.append(p)}el.append(names);root.append(el)}
+ const suggestions=$("nikonStyleSuggestions");suggestions.replaceChildren();const h=document.createElement("h4");h.textContent="人工分类辅助建议（"+r.suggestions.length+"）";suggestions.append(h);
+ for(const row of r.suggestions){const p=document.createElement("p");p.textContent=row.name+" → "+row.suggested_category+" · "+row.agreeing_neighbors+"/"+row.labeled_neighbors+" 近邻支持";suggestions.append(p)}
+ libReport({algorithm:r.algorithm,threshold:r.threshold,count:r.count,comparable_pairs:r.comparable_pairs,near_pairs:r.near_pairs,zero_distance_pairs:r.zero_distance_pairs,clusters:r.clusters.length,suggestions:r.suggestions,failures:r.failures,warning:r.warning});
+ status("全库分析完成 · JSON 可另存完整距离矩阵")
+});
+$("nikonStyleExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_style_export",{threshold:styleThreshold()});status(ok?"已另存完整分析 JSON":"已取消导出")});
+
 controls();

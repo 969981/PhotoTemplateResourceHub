@@ -91,6 +91,21 @@ impl Store{
   let rows:Vec<_>=ranked.into_iter().take(limit).map(|(d,id,name,file_name)|json!({"sha256":id,"name":name,"file_name":file_name,"distance":d})).collect();
   Ok(json!({"algorithm":sim::VERSION,"dimension":sim::DIM,"mode":mode,"scanned":scanned,"failed":errors,"cache_hits":hits,"rows":rows,"warning":"same-mode approximate display RGB RMS distance; not Nikon perceptual similarity"}))
  }
+ pub fn style_analysis(&self,threshold:f64)->Result<Value>{
+  use crate::nikon_similarity as sim;
+  if !threshold.is_finite()||!(0.0..=0.20).contains(&threshold){return Err("阈值须在0–0.20之间".into());}
+  let mut stmt=self.conn.prepare("SELECT sha256,name,file_name,status,coalesce(category,'') FROM nikon_presets LEFT JOIN nikon_metadata USING(sha256) ORDER BY sha256 LIMIT 501").map_err(err)?;
+  let source=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
+  if source.len()>500{return Err("全库分析最多500项".into());}
+  let total=source.len();let mut hits=0;let mut failures=Vec::new();let mut entries=Vec::new();
+  for(id,name,file_name,mode,category)in source{
+   match self.feature(&id){
+    Ok((vector,hit))=>{hits+=usize::from(hit);entries.push(sim::StyleEntry{id,name:if name.is_empty(){file_name}else{name},mode,category,vector});},
+    Err(e)=>failures.push(json!({"sha256":id,"name":name,"error":e}))
+   }
+  }
+  let mut r=sim::analyze(entries,threshold)?;r["library_count"]=json!(total);r["cache_hits"]=json!(hits);r["failures"]=json!(failures);Ok(r)
+ }
  pub fn thumbnails(&self,ids:&[String])->Result<Value>{
   if ids.is_empty()||ids.len()>12{return Err("每批1–12个缩略图".into());}
   const VERSION:&str="nikon-swatch-v1/nikon-xmp-display-approx-v1";
@@ -176,6 +191,18 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  let r=s.search("清新","",false,0).unwrap();assert_eq!(r["total"],1);assert_eq!(r["rows"][0]["tags"],json!(["清新"]));
  assert!(s.save_version("b.NP3",&b,&x).unwrap()["added"]==true);assert_eq!(s.parents(&y).unwrap(),vec![x.clone()]);
  assert!(s.save_version("same.NP3",&b,&x).unwrap()["added"]==false);assert_eq!(s.get(&x).unwrap().1,a);assert_eq!(s.get(&y).unwrap().1,b);
+ }
+ #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_style_analysis(){
+ let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();
+ let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);assert_eq!(s.import(&files).unwrap()["added"],282);
+ let r=s.style_analysis(0.03).unwrap();assert_eq!(r["count"],282);assert_eq!(r["library_count"],282);assert_eq!(r["failures"].as_array().unwrap().len(),0);
+ let m=r["matrix"].as_array().unwrap();let entries=r["entries"].as_array().unwrap();
+ let mut pairs=0;let mut cross=0;
+ for i in 0..282{assert_eq!(m[i][i],0.);for j in i+1..282{assert_eq!(m[i][j],m[j][i]);if entries[i]["mode"]==entries[j]["mode"]{assert!((0.0..=1.0).contains(&m[i][j].as_f64().unwrap()));pairs+=1;}else{assert!(m[i][j].is_null());cross+=1;}}}
+ assert_eq!(r["comparable_pairs"],pairs);assert_eq!(r["cross_mode_pairs"],cross);
+ let mut members=BTreeSet::new();for group in r["clusters"].as_array().unwrap(){assert!(group["diameter"].as_f64().unwrap()<=0.03);for id in group["members"].as_array().unwrap(){assert!(members.insert(id.as_str().unwrap()));}}assert_eq!(members.len(),282);
+ let again=s.style_analysis(0.03).unwrap();assert_eq!(again["cache_hits"],282);assert_eq!(again["matrix"],r["matrix"]);assert_eq!(again["clusters"],r["clusters"]);assert_eq!(r["suggestions"].as_array().unwrap().len(),0);
+ println!("Nikon style corpus: 282 entries comparable_pairs={pairs} cross_mode_pairs={cross} zero_pairs={} near_pairs={} clusters={} cache_hits=282",r["zero_distance_pairs"],r["near_pairs"],r["clusters"].as_array().unwrap().len());
  }
  #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_corpus(){
   let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);let first=s.import(&files).unwrap();assert_eq!(first["failed"],0);let added=first["added"].as_u64().unwrap();assert_eq!(added+first["duplicates"].as_u64().unwrap(),282);assert!(added>0);let second=s.import(&files).unwrap();assert_eq!(second["duplicates"],282);assert_eq!(second["added"],0);

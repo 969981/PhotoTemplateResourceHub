@@ -16,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - run: cargo generate-lockfile
       - run: cargo test --locked -p recipe-core
       - run: cargo run --locked --release -p recipe-core --example inverse_fit_benchmark -- inverse-fit-report.json
       - name: Summarize results
@@ -35,5 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: inverse-fit-report
-          path: inverse-fit-report.json
+          path: |
+            inverse-fit-report.json
+            Cargo.lock
           if-no-files-found: error

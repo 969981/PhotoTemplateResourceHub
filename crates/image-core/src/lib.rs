@@ -2,6 +2,7 @@
 use image::{DynamicImage, ImageBuffer, Rgb, Rgba, GenericImageView};
 use lut_core::Lut;
 use rayon::prelude::*;
+pub mod spatial;
 
 #[derive(Clone,Copy,Debug)]
 pub enum Interpolation { Trilinear, Tetrahedral }

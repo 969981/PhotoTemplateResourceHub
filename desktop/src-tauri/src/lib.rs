@@ -118,9 +118,11 @@ pub fn preview_stats(s:&Session,edit:&Edit)->Result<PreviewResult>{
  preview_selected(s,edit,None)
 }
 pub fn preview_selected(s:&Session,edit:&Edit,local:Option<&catalog::Local>)->Result<PreviewResult>{
- let im=apply_selected(s.preview.clone(),edit,local)?;let mut bins=vec![vec![0u32;256];3];let mut count=0;
+ let im=apply_selected(s.preview.clone(),edit,local)?;preview_image(&im,&s.icc)
+}
+fn preview_image(im:&DynamicImage,icc:&[u8])->Result<PreviewResult>{let mut bins=vec![vec![0u32;256];3];let mut count=0;
  for p in im.to_rgba8().pixels(){if p[3]==0{continue;}for c in 0..3{bins[c][p[c]as usize]+=1;}count+=1;}
- Ok(PreviewResult{url:encode(&im,&s.icc)?,histogram:bins,visible_pixels:count})
+ Ok(PreviewResult{url:encode(im,icc)?,histogram:bins,visible_pixels:count})
 }
 #[derive(Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -141,9 +143,11 @@ pub fn export(s:&Session,edit:&Edit,path:&Path)->Result<()>{
  export_selected(s,edit,path,None)
 }
 pub fn export_selected(s:&Session,edit:&Edit,path:&Path,local:Option<&catalog::Local>)->Result<()>{
- let image=apply_selected(s.full.clone(),edit,local)?;
+ let image=apply_selected(s.full.clone(),edit,local)?;export_image(&image,&s.icc,path)
+}
+fn export_image(image:&DynamicImage,icc:&[u8],path:&Path)->Result<()>{
  let file=fs::OpenOptions::new().create_new(true).write(true).open(path).map_err(err)?;
- let result=(||{let mut w=BufWriter::new(file);color_core::write_png(&mut w,&image,s.icc.clone()).map_err(err)?;w.flush().map_err(err)})();
+ let result=(||{let mut w=BufWriter::new(file);color_core::write_png(&mut w,image,icc.to_vec()).map_err(err)?;w.flush().map_err(err)})();
  if result.is_err(){let _=fs::remove_file(path);}
  result
 }

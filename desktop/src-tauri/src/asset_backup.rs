@@ -43,8 +43,8 @@ fn audit(db:&Connection)->Result<Audit>{
   name(&n)?;if !hex(&id)||!ids.insert(id.clone())||r.get::<_,usize>(3).map_err(err)?>262144||!(1..=MAX).contains(&r.get::<_,usize>(4).map_err(err)?){return Err("invalid asset header".into());}
   let b:Vec<u8>=r.get(6).map_err(err)?;a.payload_bytes+=b.len()as u64;
   let v=inspect(ext(&kind)?,&b)?;
-  let meta:String=r.get(5).map_err(err)?;let parsed:serde_json::Value=serde_json::from_str(&meta).map_err(err)?;
-  if digest(&b)!=id||v.kind!=kind||v.meta!=parsed{return Err("asset identity or metadata mismatch".into());}
+  let meta:String=r.get(5).map_err(err)?;let canonical=serde_json::to_string(&v.meta).map_err(err)?;
+  if digest(&b)!=id||v.kind!=kind||canonical!=meta{return Err("asset identity or metadata mismatch".into());}
   primary.insert((id.clone(),n));
   for (role,_,child) in v.children{expected.insert((id.clone(),digest(&child),role.to_string()));}
  }
@@ -103,6 +103,18 @@ impl Library{
 }
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn embedded_relation_backup_and_tamper(){
+  use xmp_core::native_archive::NativeArchive;
+  let mut a=Library::open(Path::new(":memory:")).unwrap();
+  let p=recipe_core::catalog().unwrap().recipes[0].parameters.generate(17).unwrap();
+  let xml=xmp_core::rgb_table::profile(&p,"native",&"a".repeat(32)).unwrap();
+  let native=NativeArchive::from_xmp(xml.as_bytes()).unwrap();
+  let archive=native.encode().unwrap();
+  let id=a.import_bytes("native.ptrrgb","ptrrgb",&archive).unwrap().id;
+  assert_eq!(audit(&a.db).unwrap().relations,1);
+  a.db.execute("DELETE FROM asset_relation WHERE parent=?1",params![id]).unwrap();
+  assert!(audit(&a.db).is_err());
+ }
  #[test]fn backup_merge_and_tamper(){
   let mut a=Library::open(Path::new(":memory:")).unwrap();
   let lut=recipe_core::catalog().unwrap().recipes[0].parameters.generate(17).unwrap();

@@ -29,7 +29,8 @@ jobs:
           print('Recipes:', r['recipes'], '| Residual improved:', r['residual_improved'])
           print('| Metric | Mean | Median | P95 | Worst |')
           print('|---|---:|---:|---:|---:|')
-          for k in ('pure_rmse','compensated_rmse','analytical_compensated_rmse'):
+          print('V2 pure improved:', r['v2_pure_improved'], '| V2 compensated improved:', r['v2_compensated_improved'])
+          for k in ('v1_pure_rmse','v1_compensated_rmse','pure_rmse','compensated_rmse','analytical_compensated_rmse'):
               m=r[k]
               print('|',k,'|',' | '.join(f"{m[x]:.6f}" for x in ('mean','median','p95','max')),'|')
           PY

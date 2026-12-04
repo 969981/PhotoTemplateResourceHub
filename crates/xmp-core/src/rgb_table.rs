@@ -6,7 +6,7 @@ use flate2::{write::ZlibEncoder,read::ZlibDecoder,Compression};
 use std::io::{Read,Write};
 use md5::{Md5,Digest};
 const ALPHABET:&[u8;85]=b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`'|()[]{}@%$#";
-const MAX_RAW:usize=44+6*32*32*32;
+const MAX_RAW:usize=48+6*32*32*32;
 const MAX_TEXT:usize=2*MAX_RAW;
 fn encode85(bytes:&[u8])->String{
  let mut out=String::new();
@@ -51,7 +51,16 @@ pub fn encode(l:&Lut)->Result<(String,String),String>{
  let mut packed=(raw.len()as u32).to_le_bytes().to_vec();packed.extend(z.finish().map_err(|e|e.to_string())?);
  Ok((id(&raw),encode85(&packed)))
 }
-pub fn decode(digest:&str,encoded:&str)->Result<Lut,String>{
+#[derive(Debug,Clone,serde::Serialize)]
+pub struct TableMetadata{
+ pub dimensions:u32,pub divisions:usize,pub primaries:u32,pub gamma:u32,pub gamut:u32,
+ pub min_amount:f64,pub max_amount:f64,pub flags:Option<u32>,pub table_md5:String,
+}
+impl TableMetadata{
+ pub fn display_srgb(&self)->bool{self.primaries==0&&self.gamma==1&&self.gamut==0&&self.flags.unwrap_or(0)==0}
+}
+/// Decode stored numeric samples in their native table space. Never assume sRGB.
+pub fn decode_native(digest:&str,encoded:&str)->Result<(Lut,TableMetadata),String>{
  if digest.len()!=32||!digest.bytes().all(|b|b.is_ascii_hexdigit()){return Err("invalid table identifier".into());}
  let packed=decode85(encoded)?;
  if packed.len()<5{return Err("truncated RGBTable".into());}
@@ -62,28 +71,34 @@ pub fn decode(digest:&str,encoded:&str)->Result<Lut,String>{
  if raw.len()!=expected||decoder.total_in()as usize!=packed.len()-4||!id(&raw).eq_ignore_ascii_case(digest){return Err("RGBTable size, stream or MD5 mismatch".into());}
  if [u32_at(&raw,0),u32_at(&raw,4),u32_at(&raw,8)]!=[1,1,3]{return Err("unsupported RGBTable version/dimensions".into());}
  let n=u32_at(&raw,12)as usize;
- if !(2..=32).contains(&n)||raw.len()!=44+6*n.pow(3){return Err("invalid RGBTable grid".into());}
+ if !(2..=32).contains(&n)||![44+6*n.pow(3),48+6*n.pow(3)].contains(&raw.len()){return Err("invalid RGBTable grid".into());}
  let foot=16+6*n.pow(3);
- if [u32_at(&raw,foot),u32_at(&raw,foot+4),u32_at(&raw,foot+8)]!=[0,1,0]||
-  f64::from_le_bytes(raw[foot+12..foot+20].try_into().unwrap())!=0.||
-  f64::from_le_bytes(raw[foot+20..foot+28].try_into().unwrap())!=2.{return Err("unsupported RGBTable color space/gamut/range".into());}
+ let meta=TableMetadata{dimensions:3,divisions:n,primaries:u32_at(&raw,foot),gamma:u32_at(&raw,foot+4),gamut:u32_at(&raw,foot+8),
+ min_amount:f64::from_le_bytes(raw[foot+12..foot+20].try_into().unwrap()),max_amount:f64::from_le_bytes(raw[foot+20..foot+28].try_into().unwrap()),
+ flags:if raw.len()==foot+32{Some(u32_at(&raw,foot+28))}else{None},table_md5:id(&raw)};
+ if meta.primaries>4||meta.gamma>4||meta.gamut>1||!meta.min_amount.is_finite()||!meta.max_amount.is_finite()||!(0. ..=1.).contains(&meta.min_amount)||meta.max_amount<1.{return Err("invalid RGBTable metadata".into());}
  let mut data=vec![[0.;3];n.pow(3)];let mut off=16;
  for r in 0..n{for g in 0..n{for b in 0..n{
   let q=&mut data[r+n*g+n*n*b];
   for (j,i) in [r,g,b].into_iter().enumerate(){let v=u16::from_le_bytes(raw[off..off+2].try_into().unwrap());off+=2;q[j]=v.wrapping_add(ramp(i,n))as f32/65535.;}
  }}}
- Lut::new(n,[0.;3],[1.;3],data)
+ Ok((Lut::new(n,[0.;3],[1.;3],data)?,meta))
+}
+pub fn decode(digest:&str,encoded:&str)->Result<Lut,String>{
+ let (lut,meta)=decode_native(digest,encoded)?;
+ if !meta.display_srgb(){return Err("native RGBTable is not supported display sRGB; inspect metadata first".into());}
+ Ok(lut)
 }
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 fn escape(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;")}
 pub fn profile(l:&Lut,name:&str,uuid:&str)->Result<String,String>{
  if name.is_empty()||name.chars().count()>80||name.chars().any(char::is_control)||uuid.len()!=32||!uuid.bytes().all(|b|b.is_ascii_hexdigit()){return Err("invalid profile metadata".into());}
- let (id,table)=encode(l)?;
- Ok(format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about="" xmlns:crs="{CRS}" crs:PresetType="Look" crs:UUID="{}" crs:Version="14.3" crs:ProcessVersion="11.0" crs:HasSettings="True" crs:RequiresRGBTables="False" crs:RGBTable="{id}" crs:Table_{id}="{table}"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></crs:Name><crs:Group><rdf:Alt><rdf:li xml:lang="x-default">PhotoTemplate Experimental</rdf:li></rdf:Alt></crs:Group></rdf:Description></rdf:RDF></x:xmpmeta>"#,uuid.to_uppercase(),escape(name)))
+ let (id,table)=encode(l)?;let id=id.to_uppercase();
+ Ok(format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about="" xmlns:crs="{CRS}" crs:PresetType="Look" crs:UUID="{}" crs:Version="14.3" crs:ProcessVersion="11.0" crs:HasSettings="True" crs:SupportsAmount="True" crs:RequiresRGBTables="False" crs:RGBTable="{id}" crs:Table_{id}="{table}"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></crs:Name><crs:Group><rdf:Alt><rdf:li xml:lang="x-default">PhotoTemplate Experimental</rdf:li></rdf:Alt></crs:Group></rdf:Description></rdf:RDF></x:xmpmeta>"#,uuid.to_uppercase(),escape(name)))
 }
 /// Extract only the referenced table, not other Adobe adjustments.
-pub fn extract(xml:&str)->Result<Lut,String>{
+pub fn extract_native(xml:&str)->Result<(Lut,TableMetadata),String>{
  if xml.len()>MAX_TEXT+65536{return Err("profile too large".into());}
  let doc=roxmltree::Document::parse(xml).map_err(|e|e.to_string())?;
  let nodes:Vec<_>=doc.descendants().filter(|n|n.has_tag_name((RDF,"Description"))&&n.attribute((CRS,"RGBTable")).is_some()).collect();
@@ -91,7 +106,10 @@ pub fn extract(xml:&str)->Result<Lut,String>{
  let n=nodes[0];let digest=n.attribute((CRS,"RGBTable")).unwrap();
  let key=format!("Table_{digest}");
  let table=n.attribute((CRS,key.as_str())).ok_or("referenced table missing")?;
- decode(digest,table)
+ decode_native(digest,table)
+}
+pub fn extract(xml:&str)->Result<Lut,String>{
+ let (l,m)=extract_native(xml)?;if !m.display_srgb(){return Err("native RGBTable is not supported display sRGB".into());}Ok(l)
 }
 #[cfg(test)]mod tests{
  use super::*;
@@ -101,9 +119,9 @@ pub fn extract(xml:&str)->Result<Lut,String>{
  }
  #[test]fn independent_python_identity_vector(){
   // Generated independently using Python struct, hashlib and zlib; not an Adobe fixture.
-  let l=decode("dab0c6c9546227c6b4163c04e7d47c60","71000OcImwBRLy1{X$/wnp]Bf/ePc07xA00'0").unwrap();
+  let l=decode("5f212dc5150bf0db8d1cf5f7b4b4d001","71000OcImwBRLy1{X$/w9'=(bLC9YE^|f00Aze88").unwrap();
   for (i,q) in l.samples().iter().enumerate(){assert_eq!(*q,[(i%2)as f32,((i/2)%2)as f32,(i/4)as f32]);}
-  assert_eq!(encode(&l).unwrap().0,"dab0c6c9546227c6b4163c04e7d47c60");
+  assert_eq!(encode(&l).unwrap().0,"5f212dc5150bf0db8d1cf5f7b4b4d001");
  }
  #[test]fn asymmetric_order_and_quantization(){
   let l=Lut::new(2,[0.;3],[1.;3],(0..8).map(|i|[i as f32/7.,(7-i)as f32/7.,0.23]).collect()).unwrap();

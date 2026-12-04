@@ -1,6 +1,8 @@
 # V0.47 blind-fit benchmark
 
-Run:
+Run (generate the workspace lockfile first if absent):
+`cargo generate-lockfile`
+
 `cargo run --locked --release -p recipe-core --example inverse_fit_benchmark -- inverse-fit-report.json`
 
 All 100 project-authored recipes are transformed into 33^3 LUTs. The fitter receives only each LUT and returns an editable approximation plus a signed 17^3 residual. The original Parameters are used only for reporting and a separate analytical-reference test.
@@ -10,6 +12,6 @@ All 100 project-authored recipes are transformed into 33^3 LUTs. The fitter rece
 - JSON per recipe: original/fitted parameters, train and validation RMSE/MAE/P95/max, analytical reference RMSE/max, and whether compensation improves validation RMSE.
 - Aggregate: mean, median, P95 and maximum of per-recipe RMSE, and improvement count. These are recipe-level summaries, not pooled channel quantiles.
 - Coverage and finite-value assertions are hard requirements. Accuracy distributions are exploratory until measured; a successful workflow is not proof of parameter identifiability or a universal quality threshold.
-- Output is a CI artifact, not a committed generated report. No third-party LUT or actual photo data used. The existing display RGB convention applies.
+- Output and generated Cargo.lock are CI artifacts, not a committed generated report. No third-party LUT or actual photo data used. The existing display RGB convention applies.
 
 Next: use measured results to identify failure cases, derive regression thresholds, introduce per-channel curves and persist residuals with explicit signed-grid metadata. Do not equate source parameters with uniquely recoverable parameters.

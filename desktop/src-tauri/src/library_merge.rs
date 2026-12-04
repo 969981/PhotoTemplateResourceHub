@@ -2,6 +2,7 @@
 use super::{Store,LocalMetadata,Result,err,catalog};
 use rusqlite::{Connection,OpenFlags,params,params_from_iter,types::Value};
 use serde::Serialize;
+use sha2::{Sha256,Digest};
 use std::{path::Path,collections::BTreeSet};
 const MAX_FILE:u64=2*1024*1024*1024;
 const MAX_ROWS:usize=100_000;
@@ -19,7 +20,7 @@ fn check_source(db:&Connection)->Result<()>{
  while let Some(r)=rows.next().map_err(err)?{
   let schema:String=r.get(0).map_err(err)?;let name:String=r.get(1).map_err(err)?;let kind:String=r.get(2).map_err(err)?;
   if schema!="main"||name=="sqlite_schema"{continue;}
-  if (name=="lut_fingerprint"||name=="local_favorite")&&kind=="table"{continue;}
+  if (name=="lut_fingerprint"||name=="local_favorite"||name=="adapter_origin")&&kind=="table"{continue;}
   if kind!="table"||!TABLES.contains(&name.as_str()){return Err(format!("unsupported backup table: {name}"));}
   found.insert(name);
  }
@@ -41,7 +42,9 @@ fn validate_provenance(table:&str,v:&[Value])->Result<()>{
  let text=strval(v.last().ok_or("missing report")?)?;
  if text.len()>MAX_REPORT{return Err("provenance report too large".into());}
  let j:serde_json::Value=serde_json::from_str(text).map_err(err)?;
- if table=="authored_recipe"{
+ if table=="adapter_origin"{
+  if !sha(strval(&v[3])?)||format!("{:x}",Sha256::digest(text.as_bytes()))!=strval(&v[3])?||j["local_id"].as_str()!=Some(id)||j["grid_size"]!=33||j["review"]["source_sha256"].as_str()!=Some(strval(&v[1])?)||j["review"]["version"].as_str()!=Some(strval(&v[2])?){return Err("adapter provenance identity mismatch".into());}
+ }else if table=="authored_recipe"{
   if j["local_id"].as_str()!=Some(id)||j["recipe_sha256"].as_str()!=Some(strval(&v[1])?)||j["name"].as_str()!=Some(strval(&v[2])?){return Err("authored provenance identity mismatch".into());}
  }else{
   let alg=strval(&v[2])?;
@@ -107,7 +110,9 @@ impl Store{
    ("xmp_edit_origin","local_id,source_sha256,algorithm,edit_sha256,report_json",4,5),
    ("authored_recipe","local_id,recipe_sha256,name,report_json",3,4),
    ("authored_lineage","local_id,recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name",6,6),
+   ("adapter_origin","local_id,source_sha256,algorithm,report_sha256,report_json",4,5),
   ]{
+   if table=="adapter_origin"&&!src.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='adapter_origin')",[],|r|r.get::<_,bool>(0)).map_err(err)?{continue;}
    let columns:Vec<_>=cols.split(',').collect();
    let marks=(1..=n).map(|i|format!("?{i}")).collect::<Vec<_>>().join(",");
    let where_keys=columns[..keys].iter().enumerate().map(|(i,c)|format!("{c}=?{}",i+1)).collect::<Vec<_>>().join(" AND ");

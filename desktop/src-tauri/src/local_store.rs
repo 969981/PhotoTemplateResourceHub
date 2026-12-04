@@ -37,6 +37,7 @@ impl Store{
   CREATE TABLE IF NOT EXISTS lut_fingerprint(local_id TEXT NOT NULL REFERENCES local_lut(id),version TEXT NOT NULL,fingerprint TEXT NOT NULL,PRIMARY KEY(local_id,version));
   CREATE INDEX IF NOT EXISTS lut_fingerprint_group ON lut_fingerprint(version,fingerprint,local_id);
   CREATE TABLE IF NOT EXISTS local_favorite(local_id TEXT PRIMARY KEY REFERENCES local_lut(id),favorite INTEGER NOT NULL CHECK(favorite IN (0,1)));
+  CREATE TABLE IF NOT EXISTS adapter_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,report_sha256 TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm,report_sha256));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -100,6 +101,23 @@ impl Store{
   self.db.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,?3,?4,?5)",params![id,name,format,local.info.size,data]).map_err(err)?;
   self.active=None;
   Ok(self.get(&id)?.info.clone())
+ }
+ pub fn import_adapter(&mut self,a:&crate::template_adapter::Adapter)->Result<LocalInfo>{
+  let data=a.cube(33)?;let name=format!("{} · {}转换",a.name,a.source_format);let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();
+  let report=serde_json::to_string(&serde_json::json!({"local_id":id,"grid_size":33,"review":a.review()})).map_err(err)?;
+  if report.len()>256*1024{return Err("adapter report exceeds 256KiB".into());}
+  let digest=format!("{:x}",Sha256::digest(report.as_bytes()));
+  let tx=self.db.transaction().map_err(err)?;
+  tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
+  let same:bool=tx.query_row("SELECT format='cube' AND size=?2 AND payload=?3 FROM local_lut WHERE id=?1",params![id,l.info.size,data],|r|r.get(0)).map_err(err)?;
+  if !same{return Err("existing LUT identity conflict".into());}
+  tx.execute("INSERT OR IGNORE INTO adapter_origin VALUES(?1,?2,?3,?4,?5)",params![id,a.source_sha256,crate::template_adapter::VERSION,digest,report]).map_err(err)?;
+  tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
+ }
+ pub fn adapter_reports(&self,id:&str)->Result<Vec<serde_json::Value>>{
+  let mut st=self.db.prepare("SELECT report_json,report_sha256 FROM adapter_origin WHERE local_id=?1 ORDER BY source_sha256,algorithm,report_sha256 LIMIT 32").map_err(err)?;
+  let rows=st.query_map(params![id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(err)?;
+  let mut out=Vec::new();for row in rows{let (text,digest)=row.map_err(err)?;if format!("{:x}",Sha256::digest(text.as_bytes()))!=digest{return Err("adapter report hash mismatch".into());}out.push(serde_json::from_str(&text).map_err(err)?);}Ok(out)
  }
  pub fn import_xmp(&mut self,p:&crate::xmp_import::Pending)->Result<LocalInfo>{
   let data=p.cube()?;
@@ -279,6 +297,16 @@ mod tests{
   {let mut restored=Store::open(&backup).unwrap();let rows=restored.managed().unwrap();assert_eq!(rows[0].metadata.category,cat);assert!(rows[0].metadata.archived);assert_eq!(restored.get(&a.id).unwrap().info.id,a.id);assert_eq!(restored.authored_reports(&a.id).unwrap().len(),1);}
   store.set_metadata(&a.id,LocalMetadata{name:"新名称".into(),category:cat,tags:vec![],archived:false}).unwrap();assert!(!store.managed().unwrap()[0].metadata.archived);
   assert!(store.set_metadata("local:bad",LocalMetadata{name:"bad".into(),category:"".into(),tags:vec![],archived:false}).is_err());
+  std::fs::remove_dir_all(dir).unwrap();
+ }
+ #[test]fn adapter_source_and_backup_roundtrip(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();
+  let d=crate::recipe_editor::Draft::new("neutral").unwrap();let p=crate::recipe_editor::Portable::new(&d,"source").unwrap();
+  let a=crate::template_adapter::Adapter::from_bytes("source.json".into(),"json",&serde_json::to_vec(&p).unwrap()).unwrap();
+  let l=store.import_adapter(&a).unwrap();assert_eq!(l.id,format!("local:{:x}",Sha256::digest(a.cube(33).unwrap())));
+  assert_eq!(store.import_adapter(&a).unwrap().id,l.id);let reports=store.adapter_reports(&l.id).unwrap();assert_eq!(reports.len(),1);assert_eq!(reports[0]["review"]["source_sha256"],a.source_sha256);
+  let dir=std::env::temp_dir().join(format!("ptr-adapter-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();let path=dir.join("backup.sqlite");let _=std::fs::remove_file(&path);
+  store.backup(&path).unwrap();let mut restored=Store::open(Path::new(":memory:")).unwrap();restored.merge_backup(&path).unwrap();assert_eq!(restored.adapter_reports(&l.id).unwrap(),reports);
   std::fs::remove_dir_all(dir).unwrap();
  }
  #[test]fn persistent_dedup_hald_and_cube(){

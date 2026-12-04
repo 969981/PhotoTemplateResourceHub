@@ -11,7 +11,7 @@ struct AdapterState(Mutex<Option<core::template_adapter::Adapter>>);
 #[tauri::command]
 async fn inspect_template_adapter(state:State<'_,AdapterState>)->core::Result<Option<serde_json::Value>>{
  let result=tauri::async_runtime::spawn_blocking(||{
-  let p=match rfd::FileDialog::new().add_filter("Parametric templates",&["np3","NP3","ncp","NCP","xmp","json"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+  let p=match rfd::FileDialog::new().add_filter("Parametric templates",&["np3","NP3","ncp","NCP","xmp","json"]).add_filter("All files (extensionless Nikon)",&["*"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
   core::template_adapter::Adapter::read(&p).map(Some)
  }).await.map_err(|e|e.to_string())??;
  if let Some(a)=result{let report=serde_json::to_value(a.review()).map_err(|e|e.to_string())?;*state.0.lock().map_err(|e|e.to_string())?=Some(a);Ok(Some(report))}else{Ok(None)}
@@ -27,6 +27,12 @@ async fn preview_template_adapter(state:State<'_,AdapterState>,photo:State<'_,Ap
  tauri::async_runtime::spawn_blocking(move||{let bytes=a.cube(33)?;let l=core::catalog::parse_local(&bytes,&a.name,"cube")?;
  core::preview_selected(&s,&Edit{recipe_id:l.info.id.clone(),strength,interpolation},Some(&l))}).await.map_err(|e|e.to_string())?
 }
+#[tauri::command]
+fn save_template_adapter(state:State<'_,AdapterState>,local:State<'_,LocalState>,sha:String,confirmed:bool)->core::Result<core::catalog::LocalInfo>{
+ let a=adapter_current(&state,&sha,confirmed)?;local.0.lock().map_err(|e|e.to_string())?.import_adapter(&a)
+}
+#[tauri::command]
+fn adapter_history(local:State<'_,LocalState>,id:String)->core::Result<Vec<serde_json::Value>>{local.0.lock().map_err(|e|e.to_string())?.adapter_reports(&id)}
 #[tauri::command]
 async fn export_template_adapter(state:State<'_,AdapterState>,sha:String,confirmed:bool,format:String,size:usize)->core::Result<bool>{
  let a=adapter_current(&state,&sha,confirmed)?;
@@ -273,4 +279,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,save_template_adapter,adapter_history,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

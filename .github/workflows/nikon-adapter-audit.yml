@@ -1,0 +1,39 @@
+name: Nikon adapter pinned corpus audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/src-tauri/src/template_adapter.rs'
+      - 'crates/nikon-core/**'
+      - 'crates/xmp-core/**'
+      - '.github/workflows/nikon-adapter-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: build/nikon-corpus
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow==11.3.0
+      - run: python desktop/make_icon.py
+      - shell: pwsh
+        run: |
+          $env:NIKON_CORPUS = Join-Path (Get-Location) "build/nikon-corpus"
+          $env:NIKON_AUDIT = Join-Path (Get-Location) "build/nikon-audit/summary.json"
+          cargo test --release --manifest-path desktop/src-tauri/Cargo.toml --lib pinned_nikon_adapter_corpus -- --ignored --nocapture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nikon-adapter-aggregate-audit
+          path: build/nikon-audit/summary.json
+          if-no-files-found: warn

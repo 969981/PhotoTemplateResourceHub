@@ -1,6 +1,6 @@
 [package]
 name = "photo-studio"
-version = "0.39.0"
+version = "0.40.0"
 edition = "2021"
 [workspace]
 [build-dependencies]

@@ -62,6 +62,37 @@ impl Adapter{
   losses.push("CUBE 仅表达显示 RGB 三维颜色映射，不包含可编辑参数、局部蒙版或空间处理".into());
   Ok(Self{name,source_sha256,source_format,engine,detail,losses,nikon_xml})
  }
+ /// The raw ordered records, not editable semantic JSON, are authoritative.
+ pub fn native_bytes(&self)->Result<Vec<u8>>{
+  Self::restore_native(&self.detail,&self.source_sha256,&self.source_format)
+ }
+ pub fn restore_native(detail:&Value,sha:&str,format:&str)->Result<Vec<u8>>{
+  if !matches!(format,"NP3"|"NCP"){return Err("not a Nikon source".into());}
+  let info=&detail["nikon_info"];
+  if info["sha256"].as_str()!=Some(sha)||info["format"].as_str()!=Some(format){return Err("Nikon source identity mismatch".into());}
+  let bytes=nikon_core::Container::restore_json(info)?.serialize()?;
+  if bytes.len()>2_000_000||format!("{:x}",Sha256::digest(&bytes))!=sha{return Err("Nikon raw bytes hash mismatch".into());}
+  Ok(bytes)
+ }
+ pub fn reopen_history(id:&str,report:&Value)->Result<Self>{
+  let r=&report["review"];if report["local_id"].as_str()!=Some(id)||report["grid_size"]!=33||!matches!(r["version"].as_str(),Some("photo-template-adapter-v1"|"photo-template-adapter-v2")){return Err("unsupported adapter history".into());}
+  let sha=r["source_sha256"].as_str().ok_or("missing source hash")?;let format=r["source_format"].as_str().ok_or("missing format")?;
+  let bytes=Self::restore_native(&r["detail"],sha,format)?;
+  let mut a=Self::from_bytes(r["name"].as_str().ok_or("missing source name")?.into(),&format.to_ascii_lowercase(),&bytes)?;
+  if format!("local:{:x}",Sha256::digest(a.cube(33)?))!=id{return Err("历史转换与现有 LUT 不一致，拒绝重新编辑".into());}
+  a.detail["reopened_from"]=json!({"local_id":id,"source_sha256":sha,"version":r["version"]});
+  Ok(a)
+ }
+ pub fn edited_nikon(&self,request:&nikon_core::EditRequest)->Result<Self>{
+  if request.parameters.len()>9||request.colors.len()>35{return Err("too many Nikon edits".into());}
+  let original=self.native_bytes()?;let c=nikon_core::Container::parse(&original)?;
+  let edited=c.edited(request)?;let bytes=edited.serialize()?;
+  if bytes==original{return Ok(self.clone());}
+  let mut a=Self::from_bytes(self.name.clone(),&self.source_format.to_ascii_lowercase(),&bytes)?;
+  a.detail["parent_source_sha256"]=json!(self.source_sha256);
+  if let Some(parent)=self.detail.get("reopened_from"){a.detail["reopened_from"]=parent.clone();}
+  Ok(a)
+ }
  pub fn review(&self)->Review<'_>{Review{version:VERSION,name:&self.name,source_sha256:&self.source_sha256,source_format:&self.source_format,detail:&self.detail,losses:&self.losses,vendor_equivalence_validated:false,can_export_xmp:self.nikon_xml.is_some(),input_color_space:"sRGB",output_color_space:"sRGB"}}
  pub fn cube(&self,n:usize)->Result<Vec<u8>>{
   if ![17,33,65].contains(&n){return Err("unsupported grid size".into());}
@@ -74,7 +105,7 @@ impl Adapter{
   }
  }
  pub fn export_bytes(&self,format:&str,size:usize)->Result<Vec<u8>>{
-  match format{"cube"=>self.cube(size),"xmp"=>self.nikon_xml.as_ref().map(|s|s.as_bytes().to_vec()).ok_or("no derived XMP available".into()),"json"=>serde_json::to_vec_pretty(&self.review()).map_err(err),_=>Err("unknown export format".into())}
+  match format{"np3"|"ncp" if format.eq_ignore_ascii_case(&self.source_format)=>self.native_bytes(),"cube"=>self.cube(size),"xmp"=>self.nikon_xml.as_ref().map(|s|s.as_bytes().to_vec()).ok_or("no derived XMP available".into()),"json"=>serde_json::to_vec_pretty(&self.review()).map_err(err),_=>Err("unknown export format".into())}
  }
 }
 #[cfg(test)]mod tests{
@@ -88,6 +119,21 @@ impl Adapter{
   assert!(Adapter::from_bytes("wrong.ncp".into(),"ncp",&sample).is_err());assert!(Adapter::from_bytes("bad.np3".into(),"np3",b"bad").is_err());
   let v:Value=serde_json::from_slice(&a.export_bytes("json",33).unwrap()).unwrap();assert_eq!(v["vendor_equivalence_validated"],false);
  }
+ #[test]fn native_restore_edit_and_history(){
+  let sample=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![78,1]},Record{tag:0xabcdef,payload:vec![9,7,255]}]}.serialize().unwrap();
+  let a=Adapter::from_bytes("sample.NP3".into(),"np3",&sample).unwrap();
+  assert_eq!(a.export_bytes("np3",33).unwrap(),sample);assert!(a.export_bytes("ncp",33).is_err());
+  let id=format!("local:{:x}",Sha256::digest(a.cube(33).unwrap()));
+  let row=json!({"local_id":id,"grid_size":33,"review":a.review()});let reopened=Adapter::reopen_history(&id,&row).unwrap();
+  assert_eq!(reopened.native_bytes().unwrap(),sample);
+  let mut request=nikon_core::EditRequest::default();request.parameters.insert("saturation".into(),20.);
+  let child=reopened.edited_nikon(&request).unwrap();assert_ne!(child.source_sha256,a.source_sha256);assert_eq!(child.detail["parent_source_sha256"],a.source_sha256);
+  let b=Container::parse(&child.native_bytes().unwrap()).unwrap();assert_eq!(b.records.last().unwrap().payload,vec![9,7,255]);assert_eq!(b.inspect().unwrap()["parameters"]["saturation"],20.);
+  assert_eq!(a.native_bytes().unwrap(),sample);
+  request.parameters.insert("saturation".into(),101.);assert!(a.edited_nikon(&request).is_err());
+  let mut tampered=row.clone();tampered["review"]["detail"]["nikon_info"]["records"][4]["hex"]=json!("000000");assert!(Adapter::reopen_history(&id,&tampered).is_err());
+  assert!(Adapter::reopen_history("local:bad",&row).is_err());
+ }
  #[test]fn extensionless_container(){
   let sample=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![78,1]}]}.serialize().unwrap();
   assert_eq!(Adapter::from_bytes("no extension".into(),"",&sample).unwrap().source_format,"NP3");
@@ -100,7 +146,7 @@ impl Adapter{
   let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let output=PathBuf::from(std::env::var("NIKON_AUDIT").unwrap());
   let mut stack=vec![root.clone()];let mut files=vec![];
   while let Some(dir)=stack.pop(){for e in fs::read_dir(dir).unwrap(){let e=e.unwrap();let t=e.file_type().unwrap();let p=e.path();if t.is_symlink(){continue;}if t.is_dir(){if e.file_name()!=".git"{stack.push(p);}continue;}if !t.is_file(){continue;}let ext=p.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();if ["np3","ncp"].contains(&ext.as_str())||(ext.is_empty()&&fs::read(&p).is_ok_and(|b|b.starts_with(b"NCP\0"))){files.push(p);}}}
-  files.sort();let mut parsed=0;let mut roundtrips=0;let mut converted=0;let mut flexible=0;let mut classic=0;let mut flex_converted=0;let mut classic_converted=0;let mut extensionless=0;let mut unique=BTreeSet::new();let mut failures=BTreeMap::<String,usize>::new();let mut unexpected=0;let mut mapped=BTreeSet::new();
+  files.sort();let mut parsed=0;let mut roundtrips=0;let mut converted=0;let mut flexible=0;let mut classic=0;let mut flex_converted=0;let mut classic_converted=0;let mut extensionless=0;let mut unique=BTreeSet::new();let mut failures=BTreeMap::<String,usize>::new();let mut unexpected=0;let mut mapped=BTreeSet::new();let mut native_restored=0;
   for p in &files{
    let ext=p.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();if ext.is_empty(){extensionless+=1;}
    let bytes=fs::read(p).unwrap();let c=match Container::parse(&bytes){Ok(c)=>c,Err(_)=>{unexpected+=1;*failures.entry("parse".into()).or_default()+=1;continue;}};
@@ -108,15 +154,16 @@ impl Adapter{
    let info=c.recipe_json().unwrap();let flex=info["semantic_status"]=="flexible_color";if flex{flexible+=1;}else{classic+=1;}
    match Adapter::from_bytes("corpus".into(),&ext,&bytes){
     Ok(a)=>{
+     if a.native_bytes().ok().as_deref()==Some(bytes.as_slice()){native_restored+=1;}else{unexpected+=1;*failures.entry("native_restore".into()).or_default()+=1;}
      let result=(||->Result<String>{let cube=a.cube(33)?;let l=lut_core::Lut::parse_cube(std::str::from_utf8(&cube).map_err(err)?)?;if l.size()!=33||l.samples().len()!=35937||l.samples().iter().flatten().any(|v|!v.is_finite()||!(0. ..=1.).contains(v)){return Err("invalid CUBE".into());}let x=Adapter::from_bytes("derived.xmp".into(),"xmp",&a.export_bytes("xmp",33)?)?;if x.cube(33)?!=cube{return Err("derived XMP mismatch".into());}Ok(format!("{:x}",Sha256::digest(cube)))})();
      match result{Ok(hash)=>{converted+=1;unique.insert(hash);if flex{flex_converted+=1}else{classic_converted+=1}if let Some(keys)=a.detail["mapped"].as_array(){for k in keys.iter().filter_map(Value::as_str){mapped.insert(k.to_owned());}}},Err(_)=>{unexpected+=1;*failures.entry("cube_or_xmp_validation".into()).or_default()+=1;}}
     },
     Err(e)=>{let reason=if e.contains("黑白")||e.contains("灰度"){"unsupported_grayscale"}else if e.contains("no supported Nikon color mapping")||e.contains("no supported classic")||e.contains("no mappable")||e.contains("no mapped"){"unmapped_classic"}else{"adapter_rejected_other"};if flex||reason=="adapter_rejected_other"{unexpected+=1;}*failures.entry(reason.into()).or_default()+=1;}
    }
   }
-  let report=json!({"revision":"5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697","count":files.len(),"extensionless":extensionless,"parsed":parsed,"byte_roundtrip":roundtrips,"flexible":flexible,"classic":classic,"converted":converted,"flexible_converted":flex_converted,"classic_converted":classic_converted,"distinct_cube_hashes":unique.len(),"mapped_keys":mapped,"rejections":failures,"unexpected":unexpected,"vendor_equivalence_validated":false});
+  let report=json!({"revision":"5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697","count":files.len(),"extensionless":extensionless,"native_restored":native_restored,"parsed":parsed,"byte_roundtrip":roundtrips,"flexible":flexible,"classic":classic,"converted":converted,"flexible_converted":flex_converted,"classic_converted":classic_converted,"distinct_cube_hashes":unique.len(),"mapped_keys":mapped,"rejections":failures,"unexpected":unexpected,"vendor_equivalence_validated":false});
   fs::create_dir_all(output.parent().unwrap()).unwrap();fs::write(&output,serde_json::to_vec_pretty(&report).unwrap()).unwrap();println!("Nikon adapter corpus: {report}");
-  assert_eq!(files.len(),282);assert_eq!(extensionless,3);assert_eq!(parsed,282);assert_eq!(roundtrips,282);assert_eq!(flexible,264);assert_eq!(classic,18);assert_eq!(flex_converted,264);assert_eq!(classic_converted,18);assert_eq!(converted,282);assert_eq!(unexpected,0);
+  assert_eq!(files.len(),282);assert_eq!(extensionless,3);assert_eq!(parsed,282);assert_eq!(roundtrips,282);assert_eq!(flexible,264);assert_eq!(classic,18);assert_eq!(flex_converted,264);assert_eq!(classic_converted,18);assert_eq!(converted,282);assert_eq!(native_restored,282);assert_eq!(unexpected,0);
  }
  #[test]fn authored_adapter_and_grayscale_guard(){
   let d=recipe_editor::Draft::new("neutral").unwrap();let p=recipe_editor::Portable::new(&d,"neutral").unwrap();

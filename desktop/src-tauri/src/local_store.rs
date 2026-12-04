@@ -119,6 +119,13 @@ impl Store{
   let rows=st.query_map(params![id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(err)?;
   let mut out=Vec::new();for row in rows{let (text,digest)=row.map_err(err)?;if format!("{:x}",Sha256::digest(text.as_bytes()))!=digest{return Err("adapter report hash mismatch".into());}out.push(serde_json::from_str(&text).map_err(err)?);}Ok(out)
  }
+ pub fn reopen_adapter(&mut self,id:&str,index:usize,source_sha:&str)->Result<crate::template_adapter::Adapter>{
+  if index>=32{return Err("invalid adapter history index".into());}
+  self.active=None;self.get(id)?;
+  let row=self.adapter_reports(id)?.into_iter().nth(index).ok_or("missing adapter history")?;
+  if row["review"]["source_sha256"].as_str()!=Some(source_sha){return Err("adapter history selection changed".into());}
+  crate::template_adapter::Adapter::reopen_history(id,&row)
+ }
  pub fn import_xmp(&mut self,p:&crate::xmp_import::Pending)->Result<LocalInfo>{
   let data=p.cube()?;
   let name=format!("{} · XMP近似",p.name);

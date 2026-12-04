@@ -34,6 +34,21 @@ fn save_template_adapter(state:State<'_,AdapterState>,local:State<'_,LocalState>
 #[tauri::command]
 fn adapter_history(local:State<'_,LocalState>,id:String)->core::Result<Vec<serde_json::Value>>{local.0.lock().map_err(|e|e.to_string())?.adapter_reports(&id)}
 #[tauri::command]
+fn reopen_template_adapter(state:State<'_,AdapterState>,local:State<'_,LocalState>,id:String,index:usize,source_sha:String)->core::Result<serde_json::Value>{
+ let a=local.0.lock().map_err(|e|e.to_string())?.reopen_adapter(&id,index,&source_sha)?;
+ let review=serde_json::to_value(a.review()).map_err(|e|e.to_string())?;
+ *state.0.lock().map_err(|e|e.to_string())?=Some(a);Ok(review)
+}
+#[tauri::command]
+fn edit_nikon_adapter(state:State<'_,AdapterState>,sha:String,request:nikon_core::EditRequest)->core::Result<serde_json::Value>{
+ let mut guard=state.0.lock().map_err(|e|e.to_string())?;
+ let a=guard.as_ref().ok_or("no inspected template")?;
+ if a.source_sha256!=sha{return Err("source template changed".into());}
+ let edited=a.edited_nikon(&request)?;
+ let review=serde_json::to_value(edited.review()).map_err(|e|e.to_string())?;
+ *guard=Some(edited);Ok(review)
+}
+#[tauri::command]
 async fn export_template_adapter(state:State<'_,AdapterState>,sha:String,confirmed:bool,format:String,size:usize)->core::Result<bool>{
  let a=adapter_current(&state,&sha,confirmed)?;
  tauri::async_runtime::spawn_blocking(move||{
@@ -279,4 +294,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,save_template_adapter,adapter_history,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,save_template_adapter,adapter_history,reopen_template_adapter,edit_nikon_adapter,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

@@ -367,7 +367,7 @@ async fn nikon_response_scan()->core::Result<serde_json::Value>{
 async fn nikon_reference_compare(mode:String)->core::Result<Option<serde_json::Value>>{
  tauri::async_runtime::spawn_blocking(move||{
   let path=match rfd::FileDialog::new().add_filter("Reference manifest",&["json"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
-  let report=core::nikon_reference::evaluate(&path,&mode)?;
+  let report=if mode=="all"{core::nikon_reference::evaluate_all(&path)?}else{core::nikon_reference::evaluate(&path,&mode)?};
   let mut saved=false;
   if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("nikon-reference-report.json").save_file(){
    if p.extension().and_then(|s|s.to_str()).map(|s|s.eq_ignore_ascii_case("json"))!=Some(true){return Err("请选择 JSON 文件".into());}

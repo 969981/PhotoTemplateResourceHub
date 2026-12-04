@@ -347,7 +347,14 @@ $("nikonResponseScan").onclick=()=>run(async()=>{
 $("nikonReferenceCompare").onclick=()=>run(async()=>{
  const r=await invoke("nikon_reference_compare",{mode:$("nikonRenderMode").value});if(!r){status("已取消参考清单");return}
  const report=r.report;
- calibrationTable(["区域","像素数","RGB RMSE","色块均值 ΔE76 D65"],report.regions.map(v=>[v.id,v.pixels,v.rgb_rmse.toFixed(6),v.patch_mean_delta_e76_d65.toFixed(4)]));
+ calibrationTable(["区域","像素数","RGB RMSE","ΔE76 D65","ΔE00 D65"],report.regions.map(v=>[v.id,v.pixels,v.rgb_rmse.toFixed(6),v.patch_mean_delta_e76_d65.toFixed(4),v.patch_mean_delta_e00_d65.toFixed(4)]));
  $("nikonCalibrationResult").textContent=JSON.stringify(report,null,2);status("参考测量 "+report.summary.region_count+" 区域 · "+(r.saved?"已另存JSON":"未保存")+" · 不是相机等价证明")
+});
+
+$("nikonReferenceAll").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_reference_compare",{mode:"all"});if(!r){status("已取消参考清单");return}
+ const report=r.report;
+ calibrationTable(["模式","平均区域 RMSE","平均 ΔE76","平均 ΔE00","相对 XMP ΔE00 变化"],report.summaries.map(v=>[v.mode,v.summary.mean_region_rgb_rmse.toFixed(6),v.summary.mean_patch_delta_e76_d65.toFixed(4),v.summary.mean_patch_delta_e00_d65.toFixed(4),v.delta_e00_change_vs_xmp?.toFixed(4)??"—"]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(report,null,2);status("参考对照 "+report.completed+"/5 · "+(r.saved?"已另存 JSON":"未保存")+" · "+(report.failures.length?"存在失败，不排名":"最低均值 ΔE00："+report.best_mean_patch_delta_e00_modes.join(" / ")))
 });
 controls();

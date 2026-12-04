@@ -60,6 +60,34 @@ fn lab(v:[f64;3])->[f64;3]{
  let [x,y,z]=xyz.map(|v|if v>216./24389.{v.cbrt()}else{(24389./27.*v+16.)/116.});
  [116.*y-16.,500.*(x-y),200.*(y-z)]
 }
+
+/// CIEDE2000 with kL=kC=kH=1; input Lab must share a reference white.
+/// Formula and supplementary validation: Sharma, Wu, Dalal (2005).
+fn delta_e00(a:[f64;3],b:[f64;3])->f64{
+ let [l1,a1,b1]=a;let [l2,a2,b2]=b;
+ let c1=a1.hypot(b1);let c2=a2.hypot(b2);let c=(c1+c2)/2.;
+ let p=c.powi(7);let g=0.5*(1.-(p/(p+25_f64.powi(7))).sqrt());
+ let ap1=(1.+g)*a1;let ap2=(1.+g)*a2;
+ let cp1=ap1.hypot(b1);let cp2=ap2.hypot(b2);
+ let hue=|x:f64,y:f64|if x==0.&&y==0.{0.}else{y.atan2(x).to_degrees().rem_euclid(360.)};
+ let h1=hue(ap1,b1);let h2=hue(ap2,b2);
+ let dl=l2-l1;let dc=cp2-cp1;
+ let diff=h2-h1;
+ let dh=if cp1*cp2==0.{0.}else if diff.abs()<=180.{diff}else if diff>180.{diff-360.}else{diff+360.};
+ let d_h=2.*(cp1*cp2).sqrt()*(dh/2.).to_radians().sin();
+ let lm=(l1+l2)/2.;let cm=(cp1+cp2)/2.;
+ let hm=if cp1*cp2==0.{h1+h2}else if (h1-h2).abs()<=180.{(h1+h2)/2.}else if h1+h2<360.{(h1+h2+360.)/2.}else{(h1+h2-360.)/2.};
+ let cos=|d:f64|d.to_radians().cos();
+ let t=1.-0.17*cos(hm-30.)+0.24*cos(2.*hm)+0.32*cos(3.*hm+6.)-0.20*cos(4.*hm-63.);
+ let sl=1.+0.015*(lm-50.).powi(2)/(20.+(lm-50.).powi(2)).sqrt();
+ let sc=1.+0.045*cm;let sh=1.+0.015*cm*t;
+ let rotation=30.*(-((hm-275.)/25.).powi(2)).exp();
+ let p=cm.powi(7);let rc=2.*(p/(p+25_f64.powi(7))).sqrt();
+ let rt=-rc*(2.*rotation).to_radians().sin();
+ let x=dl/sl;let y=dc/sc;let z=d_h/sh;
+ (x*x+y*y+z*z+rt*y*z).max(0.).sqrt()
+}
+
 fn measure(a:&DynamicImage,b:&DynamicImage,roi:&Region)->Result<Value>{
  let a=a.as_rgba16().ok_or("expected normalized RGBA16")?;let b=b.as_rgba16().ok_or("expected normalized RGBA16")?;
  if a.dimensions()!=b.dimensions()||roi.width==0||roi.height==0||roi.x.checked_add(roi.width).is_none_or(|v|v>a.width())||roi.y.checked_add(roi.height).is_none_or(|v|v>a.height()){return Err("ROI geometry mismatch".into());}
@@ -72,9 +100,12 @@ fn measure(a:&DynamicImage,b:&DynamicImage,roi:&Region)->Result<Value>{
  }}
  let n_f=n as f64;let am=av.map(|v|v/n_f);let bm=bv.map(|v|v/n_f);
  let al=lab(am);let bl=lab(bm);let de=al.iter().zip(bl).map(|(x,y)|(x-y).powi(2)).sum::<f64>().sqrt();
- Ok(json!({"id":roi.id,"pixels":n,"rect":roi,"predicted_mean_srgb":am,"reference_mean_srgb":bm,"signed_mean_delta":std::array::from_fn::<_,3,_>(|i|am[i]-bm[i]),"channel_rmse":sq.map(|v|(v/n_f).sqrt()),"channel_mae":absolute.map(|v|v/n_f),"rgb_rmse":(sq.iter().sum::<f64>()/(3.*n_f)).sqrt(),"max_abs":max,"patch_mean_delta_e76_d65":de}))
+ Ok(json!({"id":roi.id,"pixels":n,"rect":roi,"predicted_mean_srgb":am,"reference_mean_srgb":bm,"signed_mean_delta":std::array::from_fn::<_,3,_>(|i|am[i]-bm[i]),"channel_rmse":sq.map(|v|(v/n_f).sqrt()),"channel_mae":absolute.map(|v|v/n_f),"rgb_rmse":(sq.iter().sum::<f64>()/(3.*n_f)).sqrt(),"max_abs":max,"patch_mean_delta_e76_d65":de,"patch_mean_delta_e00_d65":delta_e00(al,bl)}))
 }
-pub fn evaluate(path:&Path,mode:&str)->Result<Value>{
+
+const MODES:[&str;5]=["xmp","stored_curve","direct_color","direct_spatial","direct_full"];
+struct Loaded{manifest:Manifest,manifest_sha:String,source:color_core::Managed,reference:color_core::Managed,preset:Vec<u8>}
+fn load(path:&Path)->Result<Loaded>{
  let mut bytes=Vec::new();fs::File::open(path).map_err(err)?.take(262145).read_to_end(&mut bytes).map_err(err)?;
  if bytes.len()>262144{return Err("manifest exceeds 256 KiB".into());}
  let m:Manifest=serde_json::from_slice(&bytes).map_err(err)?;m.validate()?;
@@ -82,19 +113,63 @@ pub fn evaluate(path:&Path,mode:&str)->Result<Value>{
  let source=decode(root,&m.source,&m)?;let reference=decode(root,&m.reference,&m)?;
  let p=asset_path(root,&m.preset,2_000_000)?;let preset=fs::read(p).map_err(err)?;
  if format!("{:x}",Sha256::digest(&preset))!=m.preset.sha256{return Err("preset changed during read".into());}
- let (rendered,report)=crate::nikon_preview::render_image_mode(source.image,&m.preset.file,&preset,1.,mode)?;
- let rows=m.regions.iter().map(|r|measure(&rendered,&reference.image,r)).collect::<Result<Vec<_>>>()?;
- let mut de:Vec<f64>=rows.iter().filter_map(|r|r["patch_mean_delta_e76_d65"].as_f64()).collect();de.sort_by(f64::total_cmp);
- let n=de.len();let median=if n%2==1{de[n/2]}else{(de[n/2-1]+de[n/2])/2.};
- Ok(json!({"schema_version":"nikon-reference-report-v1","manifest_sha256":format!("{:x}",Sha256::digest(&bytes)),"manifest":m,"mode":mode,"source_color_policy":source.source,"reference_color_policy":reference.source,"render_report":report,"regions":rows,"summary":{"region_count":n,"mean_patch_delta_e76_d65":de.iter().sum::<f64>()/n as f64,"median_patch_delta_e76_d65":median,"max_patch_delta_e76_d65":de[n-1]},"warning":"Alignment and same-capture provenance are user assertions, not independently verified. Patch Delta E76 is calculated from encoded sRGB patch means converted to Lab D65 (not mean per-pixel Delta E or D50). Pixel RMSE includes all processing differences. No fitted coefficients or camera equivalence claim."}))
+ Ok(Loaded{manifest:m,manifest_sha:format!("{:x}",Sha256::digest(&bytes)),source,reference,preset})
+}
+fn stats(rows:&[Value],key:&str)->Result<(f64,f64,f64)>{
+ let mut v=rows.iter().map(|r|r[key].as_f64().filter(|x|x.is_finite()).ok_or("missing finite region metric")).collect::<std::result::Result<Vec<_>,_>>()?;
+ v.sort_by(f64::total_cmp);let n=v.len();if n==0{return Err("no regions".into());}
+ let median=if n%2==1{v[n/2]}else{(v[n/2-1]+v[n/2])/2.};
+ Ok((v.iter().sum::<f64>()/n as f64,median,v[n-1]))
+}
+fn evaluate_loaded(d:&Loaded,mode:&str)->Result<Value>{
+ if !MODES.contains(&mode){return Err("unknown Nikon render mode".into());}
+ let m=&d.manifest;
+ let (rendered,report)=crate::nikon_preview::render_image_mode(d.source.image.clone(),&m.preset.file,&d.preset,1.,mode)?;
+ let rows=m.regions.iter().map(|r|measure(&rendered,&d.reference.image,r)).collect::<Result<Vec<_>>>()?;
+ let (mean,median,max)=stats(&rows,"patch_mean_delta_e76_d65")?;
+ let (mean00,median00,max00)=stats(&rows,"patch_mean_delta_e00_d65")?;
+ let (rmse,_,_)=stats(&rows,"rgb_rmse")?;
+ Ok(json!({"schema_version":"nikon-reference-report-v2","manifest_sha256":d.manifest_sha,"manifest":m,"mode":mode,"source_color_policy":d.source.source,"reference_color_policy":d.reference.source,"render_report":report,"regions":rows,"summary":{"region_count":rows.len(),"mean_region_rgb_rmse":rmse,"mean_patch_delta_e76_d65":mean,"median_patch_delta_e76_d65":median,"max_patch_delta_e76_d65":max,"mean_patch_delta_e00_d65":mean00,"median_patch_delta_e00_d65":median00,"max_patch_delta_e00_d65":max00},"warning":"Same-capture provenance and alignment are user assertions. Both Delta E metrics use encoded sRGB patch means converted to Lab D65, not per-pixel Delta E or D50. Region means are equally weighted. Pixel errors include all processing differences; no camera equivalence claim."}))
+}
+pub fn evaluate(path:&Path,mode:&str)->Result<Value>{evaluate_loaded(&load(path)?,mode)}
+/// Decode and hash each asset once, then evaluate all five modes sequentially.
+/// Preserve errors per mode and report all ties; never rank incomplete runs.
+pub fn evaluate_all(path:&Path)->Result<Value>{
+ let d=load(path)?;let mut results=Vec::new();let mut failures=Vec::new();
+ for mode in MODES{match evaluate_loaded(&d,mode){Ok(r)=>results.push(r),Err(e)=>failures.push(json!({"mode":mode,"error":e}))}}
+ let mut best=Vec::<String>::new();
+ if failures.is_empty(){
+  let min=results.iter().filter_map(|r|r["summary"]["mean_patch_delta_e00_d65"].as_f64()).min_by(f64::total_cmp).ok_or("missing metric")?;
+  for r in &results{if r["summary"]["mean_patch_delta_e00_d65"].as_f64().is_some_and(|x|(x-min).abs()<=1e-9){best.push(r["mode"].as_str().unwrap_or("").into());}}
+ }
+ let baseline=results.iter().find(|r|r["mode"]=="xmp").and_then(|r|r["summary"]["mean_patch_delta_e00_d65"].as_f64());
+ let summaries:Vec<_>=results.iter().map(|r|json!({"mode":r["mode"],"summary":r["summary"],"delta_e00_change_vs_xmp":baseline.zip(r["summary"]["mean_patch_delta_e00_d65"].as_f64()).map(|(x,y)|y-x)})).collect();
+ Ok(json!({"schema_version":"nikon-reference-comparison-v1","manifest_sha256":d.manifest_sha,"manifest":d.manifest,"requested_modes":MODES,"completed":results.len(),"failures":failures,"best_mean_patch_delta_e00_modes":best,"summaries":summaries,"results":results,"warning":"Ranking only for this complete dataset by equally weighted mean patch Delta E00; ties retained. Synthetic provenance is not Nikon data. No coefficient fitting, no independent validation, no universal best mode."}))
 }
 #[cfg(test)]mod tests{
  use super::*;use image::{Rgba,ImageBuffer};
+ #[test]fn ciede2000_reference_pairs(){
+ // Sharma et al. 2005, supplementary test data, representative cases.
+ let cases=[
+ ([50.,2.6772,-79.7751],[50.,0.,-82.7485],2.0425),
+ ([50.,3.1571,-77.2803],[50.,0.,-82.7485],2.8615),
+ ([50.,2.8361,-74.0200],[50.,0.,-82.7485],3.4412),
+ ([50.,-1.3802,-84.2814],[50.,0.,-82.7485],1.0000),
+ ([50.,0.,0.],[50.,-1.,2.],2.3669),
+ ([50.,-1.,2.],[50.,0.,0.],2.3669),
+ ([50.,2.5,0.],[50.,0.,-2.5],4.3065),
+ ([60.2574,-34.0099,36.2677],[60.4626,-34.1751,39.4387],1.2644),
+ ([63.0109,-31.0961,-5.8663],[62.8187,-29.7946,-4.0864],1.2630),
+ ([35.0831,-44.1164,3.7933],[35.0232,-40.0716,1.5901],1.8645),
+ ];
+ for (a,b,expected) in cases{let v=delta_e00(a,b);assert!((v-expected).abs()<0.00006,"expected {expected}, actual {v}");assert!((v-delta_e00(b,a)).abs()<1e-12);assert_eq!(delta_e00(a,a),0.);}
+ println!("Nikon CIEDE2000 references: 10/10");
+ }
  #[test]fn patch_metrics_known(){
   let a=DynamicImage::ImageRgba16(ImageBuffer::from_pixel(4,4,Rgba([16384u16,32768,49152,65535])));
   let b=DynamicImage::ImageRgba16(ImageBuffer::from_pixel(4,4,Rgba([32768u16,32768,49152,65535])));
   let roi=Region{id:"patch".into(),x:1,y:1,width:2,height:2};
-  let same=measure(&a,&a,&roi).unwrap();assert_eq!(same["rgb_rmse"],0.);assert_eq!(same["patch_mean_delta_e76_d65"],0.);
+  let same=measure(&a,&a,&roi).unwrap();assert_eq!(same["rgb_rmse"],0.);assert_eq!(same["patch_mean_delta_e76_d65"],0.);assert_eq!(same["patch_mean_delta_e00_d65"],0.);
   let diff=measure(&a,&b,&roi).unwrap();let expected=16384./65535./3.0f64.sqrt();
   assert!((diff["rgb_rmse"].as_f64().unwrap()-expected).abs()<1e-12);assert!(diff["patch_mean_delta_e76_d65"].as_f64().unwrap()>0.);
   let bad=Region{x:4,..roi};assert!(measure(&a,&b,&bad).is_err());
@@ -117,6 +192,9 @@ pub fn evaluate(path:&Path,mode:&str)->Result<Value>{
    let mut m=Manifest{schema_version:"nikon-reference-v1".into(),dataset_id:"test".into(),reference_origin:"synthetic_test".into(),camera:"synthetic".into(),firmware:"none".into(),reference_software:"self-rendered fixture".into(),capture_notes:"test only, not Nikon data".into(),source:asset("input.png")?,reference:asset("reference.png")?,preset:asset("preset.NP3")?,width:8,height:8,assume_srgb_if_missing:false,alignment_confirmed:true,regions:vec![Region{id:"all".into(),x:0,y:0,width:8,height:8}]};
    let path=folder.join("manifest.json");fs::write(&path,serde_json::to_vec(&m).map_err(err)?).map_err(err)?;
    let report=evaluate(&path,"direct_full")?;assert_eq!(report["regions"][0]["rgb_rmse"],0.);assert_eq!(report["summary"]["mean_patch_delta_e76_d65"],0.);
+   let all=evaluate_all(&path)?;assert_eq!(all["completed"],5);assert!(all["failures"].as_array().unwrap().is_empty());assert!(all["best_mean_patch_delta_e00_modes"].as_array().unwrap().contains(&json!("direct_full")));assert_eq!(all["manifest_sha256"],report["manifest_sha256"]);
+   for row in all["results"].as_array().unwrap(){assert_eq!(row["manifest_sha256"],report["manifest_sha256"]);assert_eq!(row["regions"].as_array().unwrap().len(),1);}
+   println!("Nikon reference comparison: synthetic 5/5 modes");
    m.reference.sha256="0".repeat(64);fs::write(&path,serde_json::to_vec(&m).map_err(err)?).map_err(err)?;assert!(evaluate(&path,"direct_full").is_err());
    Ok(())
   })();

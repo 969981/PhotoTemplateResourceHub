@@ -12,6 +12,7 @@ pub mod inverse_export;
 pub mod rgb_table;
 pub mod table_color;
 pub mod native_archive;
+pub mod linked_asset;
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MAX:usize=8*1024*1024;

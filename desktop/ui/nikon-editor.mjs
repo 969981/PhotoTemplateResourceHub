@@ -199,7 +199,7 @@ function clearStyleMap(){
  styleSnapshot=null;heatOrder=[];projectionHits=[];
  $("nikonStyleMap").hidden=true;
  $("nikonStyleSummary").textContent="";
- $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();$("nikonCalibrationResult").textContent="";
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();$("nikonCalibrationResult").textContent="";$("nikonCalibrationTable").replaceChildren();
 }
 function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
 function drawHeat(){
@@ -297,6 +297,18 @@ $("nikonMigrationRun").onclick=()=>run(async()=>{
 $("nikonMigrationExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_migration_export",{threshold:styleThreshold()});status(ok?"已另存迁移分析 JSON":"已取消导出")});
 
 
-$("nikonResponseAudit").onclick=()=>run(async()=>{const r=await invoke("nikon_response_audit");$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("实验参数响应 "+r.responsive_fields+"/"+r.fields+" · 非相机误差")});
-$("nikonBaseEvidence").onclick=()=>run(async()=>{const r=await invoke("nikon_base_evidence");$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("经典证据 "+r.classic_count+" 项 · 未知基础 "+r.unknown_base_count)});
+$("nikonResponseAudit").onclick=()=>run(async()=>{const r=await invoke("nikon_response_audit");calibrationTable(["参数","类别","低值 RMS","高值 RMS","跨度 RMS"],r.rows.map(v=>[v.field,v.block,v.low_vs_baseline.rms.toFixed(6),v.high_vs_baseline.rms.toFixed(6),v.low_vs_high.rms.toFixed(6)]));$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("实验参数响应 "+r.responsive_fields+"/"+r.fields+" · 非相机误差")});
+$("nikonBaseEvidence").onclick=()=>run(async()=>{const r=await invoke("nikon_base_evidence");calibrationTable(["配方","基础码","名称","滤镜原始值"],r.rows.map(v=>[v.name,v.base_code,v.base_name??"未确认",v.filter.raw??"—"]));$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("经典证据 "+r.classic_count+" 项 · 未知基础 "+r.unknown_base_count)});
+
+function calibrationTable(headers,rows){
+ const table=document.createElement("table"),head=document.createElement("tr");
+ for(const label of headers){const th=document.createElement("th");th.textContent=label;head.append(th)}table.append(head);
+ for(const values of rows){const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=String(v);tr.append(td)}table.append(tr)}
+ $("nikonCalibrationTable").replaceChildren(table);
+}
+$("nikonInteractionAudit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_interaction_audit");
+ calibrationTable(["参数 A","参数 B","交互 RMS","最大残差","超阈值数量"],r.rows.map(v=>[v.factor_a.field,v.factor_b.field,v.interaction_rms.toFixed(6),v.max_abs_residual.toFixed(6),v.values_above_0_0001]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("双参数交互 "+r.pairs+" 对 / "+r.evaluations+" 次计算 · 非相机误差")
+});
 controls();

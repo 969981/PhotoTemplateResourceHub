@@ -60,6 +60,57 @@ pub fn sensitivity()->Result<Value>{
  let responsive=rows.iter().filter(|r|r["low_vs_high"]["rms"].as_f64().unwrap_or(0.)>0.).count();
  Ok(json!({"algorithm":"nikon-response-characterization-v1","renderer":nikon_direct::ALGORITHM,"fields":rows.len(),"responsive_fields":responsive,"rgb_grid":17,"rgb_values_per_case":14739,"spatial_values_per_case":48,"rows":rows,"warning":"Synthetic one-factor-at-a-time tests of this renderer only. Spatial and RGB units differ; RMS is not a camera error or perceptual score. No camera measurements."}))
 }
+
+#[derive(Clone,Copy)]
+struct Factor{key:&'static str,low:f64,high:f64,color:bool}
+const fn factor(key:&'static str,low:f64,high:f64,color:bool)->Factor{Factor{key,low,high,color}}
+/// Mixed finite difference, with both controls varied at two levels.
+/// No claim of statistical independence or perceptual calibration.
+fn interaction_case(c:&Container,a:Factor,b:Factor,space:bool)->Result<Value>{
+ let response=if space{detail}else{rgb};
+ let ca=perturb(c,a.key,a.low,a.color)?;
+ let cb=perturb(c,a.key,a.high,a.color)?;
+ let x00=response(&perturb(&ca,b.key,b.low,b.color)?)?;
+ let x01=response(&perturb(&ca,b.key,b.high,b.color)?)?;
+ let x10=response(&perturb(&cb,b.key,b.low,b.color)?)?;
+ let x11=response(&perturb(&cb,b.key,b.high,b.color)?)?;
+ let n=x00.len();
+ if n==0||[x01.len(),x10.len(),x11.len()].iter().any(|&m|m!=n){return Err("interaction response length mismatch".into());}
+ let mut sum=0.;let mut max=0.0f64;let mut over=0usize;
+ for i in 0..n{
+  let residual=f64::from(x11[i])-f64::from(x10[i])-f64::from(x01[i])+f64::from(x00[i]);
+  if !residual.is_finite(){return Err("nonfinite interaction residual".into());}
+  sum+=residual*residual;max=max.max(residual.abs());over+=usize::from(residual.abs()>0.0001);
+ }
+ Ok(json!({"factor_a":{"field":a.key,"low":a.low,"high":a.high},"factor_b":{"field":b.key,"low":b.low,"high":b.high},"response_units":if space{"V2 encoded spatial probes"}else{"normalized display RGB channel values"},"samples":n,"interaction_rms":(sum/n as f64).sqrt(),"max_abs_residual":max,"values_above_0_0001":over,"a_at_b_low":metrics(&x00,&x10)?,"a_at_b_high":metrics(&x01,&x11)?,"b_at_a_low":metrics(&x00,&x01)?,"b_at_a_high":metrics(&x10,&x11)?}))
+}
+pub fn interactions()->Result<Value>{
+ let neutral=fixture(false);let graded=fixture(true);
+ let pairs=[
+ (factor("contrast",-30.,30.,false),factor("saturation",-30.,30.,false),false,false),
+ (factor("highlights",-30.,30.,false),factor("whites",-30.,30.,false),false,false),
+ (factor("shadows",-30.,30.,false),factor("blacks",-30.,30.,false),false,false),
+ (factor("contrast",-30.,30.,false),factor("blender.red.brightness",-30.,30.,true),false,false),
+ (factor("saturation",-30.,30.,false),factor("blender.red.chroma",-30.,30.,true),false,false),
+ (factor("blender.red.hue",-30.,30.,true),factor("blender.orange.hue",-30.,30.,true),false,false),
+ (factor("blender.blue.hue",-30.,30.,true),factor("blender.blue.chroma",-30.,30.,true),false,false),
+ (factor("grading.highlights.hue",10.,70.,true),factor("grading.highlights.chroma",0.,60.,true),true,false),
+ (factor("grading.blending",20.,80.,true),factor("grading.balance",-30.,30.,true),true,false),
+ (factor("grading.shadows.brightness",-30.,30.,true),factor("grading.midtones.brightness",-30.,30.,true),true,false),
+ (factor("contrast",-30.,30.,false),factor("grading.balance",-30.,30.,true),true,false),
+ (factor("sharpening",-2.,2.,false),factor("mid_range_sharpening",-2.,2.,false),false,true),
+ (factor("sharpening",-2.,2.,false),factor("clarity",-2.,2.,false),false,true),
+ (factor("mid_range_sharpening",-2.,2.,false),factor("clarity",-2.,2.,false),false,true),
+ ];
+ let mut rows=Vec::new();
+ for (a,b,grade,space) in pairs{
+  let mut r=interaction_case(if grade{&graded}else{&neutral},a,b,space)?;
+  r["baseline_context"]=json!(if grade{"three zones chroma 30, hues 40/150/250, blending 50"}else{"neutral fixture"});rows.push(r);
+ }
+ let above=rows.iter().filter(|r|r["values_above_0_0001"].as_u64().unwrap_or(0)>0).count();
+ Ok(json!({"algorithm":"nikon-factorial-response-v1","pairs":rows.len(),"evaluations":rows.len()*4,"rgb_pairs":11,"spatial_pairs":3,"residual_threshold":0.0001,"pairs_with_residual_above_threshold":above,"rows":rows,"warning":"Four-corner synthetic response tests. Residual = f(high,high) - f(high,low) - f(low,high) + f(low,low). Nonzero may reflect clipping, quantization, or nonlinear stages. RGB and spatial units are not comparable; this is not Nikon camera calibration."}))
+}
+
 /// A read-only raw evidence inventory. A valid filter enum alone is not
 /// proof that an unknown classic base is an actual monochrome profile.
 pub fn classic_evidence(items:&[(String,Vec<u8>)])->Result<Value>{
@@ -89,6 +140,18 @@ pub fn classic_evidence(items:&[(String,Vec<u8>)])->Result<Value>{
    println!("Nikon sensitivity: {}",json!({"field":row["field"],"block":row["block"],"low_rms":row["low_vs_baseline"]["rms"],"high_rms":row["high_vs_baseline"]["rms"],"span_rms":row["low_vs_high"]["rms"]}));
   }
   println!("Nikon sensitivity corpus: fields=44 responsive=44");
+ }
+ #[test]fn factorial_responses(){
+ let r=interactions().unwrap();assert_eq!(r["pairs"],14);assert_eq!(r["evaluations"],56);
+ let rows=r["rows"].as_array().unwrap();assert_eq!(rows.len(),14);
+ for row in rows{
+  assert!(row["interaction_rms"].as_f64().unwrap().is_finite());
+  assert!(row["max_abs_residual"].as_f64().unwrap()>=row["interaction_rms"].as_f64().unwrap());
+  assert!(row["samples"]==14739||row["samples"]==48);
+  println!("Nikon factorial response: {}",json!({"a":row["factor_a"]["field"],"b":row["factor_b"]["field"],"rms":row["interaction_rms"],"max":row["max_abs_residual"],"over_threshold":row["values_above_0_0001"],"units":row["response_units"]}));
+ }
+ assert!(r["pairs_with_residual_above_threshold"].as_u64().unwrap()>0);
+ println!("Nikon factorial corpus: pairs=14 evaluations=56 above_threshold={}",r["pairs_with_residual_above_threshold"]);
  }
  #[test]fn unknown_base_not_renamed(){
   let c=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![8,15]},Record{tag:0xc00,payload:vec![132,0]}]};

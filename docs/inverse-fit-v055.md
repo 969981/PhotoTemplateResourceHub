@@ -1,0 +1,9 @@
+# V0.55 native RGBTable compatibility
+
+V0.54 CI 47293690911 failed one of 19 XMP tests: independent Python identity vector yielded 1/65535 at the zero node. Windows 47293690903 passed. Rechecked DNG SDK dng_rgb_table::GetStream and PutStream: ramp is uint16((index*65535+(divisions>>1))/(divisions-1)); at divisions=2 the ramp is [1,0] due to modular truncation. Keep SDK behavior and regenerate independent fixture with Python struct/hashlib/zlib; expected MD5 5f212dc5150bf0db8d1cf5f7b4b4d001. Do not change decoder to match an incorrect fixture.
+
+Native metadata inspection now separates numeric table extraction from sRGB interpretation; supports 3D grids 2..32 and recognizes known primaries/gamma/gamut enums and optional flags. Non-sRGB or nonzero flags cannot be imported into display-sRGB fitting. No color-space conversion or full Look rendering yet. Export uses uppercase table digest and explicit SupportsAmount.
+
+Three public third-party generated profiles from pyrocat101/Fujifilm-LUTs pinned commit c687686384bbe6983c7d20d5ade21068d08dfbf8: Velvia, ASTIA, ACROS. Generator declares ProPhoto RGB gamma 1.8. CI downloads only pinned inputs and checks exact Git blob identities; reports only metadata, not redistributing tables. These are external generated samples, not Adobe original profiles. External audit pending. No Adobe import/render claim.
+
+Desktop now accepts sRGB RGBTable XMP as an embedded-table-only source, inspects native profile metadata without claiming sRGB equivalence, and exports experimental 32^3 Profile with explicit consent. CUBE and PTRFIT export remain available; Hald export from inverse panel not implemented. CI pending. Existing profile amount limits are metadata, not a reproduction of Adobe's amount behavior. Never apply full baked profile and matching ordinary preset together.

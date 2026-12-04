@@ -207,8 +207,33 @@ fn nikon_xmp_apply(state:State<'_,core::nikon_editor::NikonState>,token:String,x
  state.0.lock().map_err(|e|e.to_string())?.as_mut().ok_or("请先导入 Nikon 预设")?.import_xmp(&token,&xml,strict,experimental,apply)
 }
 
+
+#[tauri::command]
+async fn nikon_library_import(state:State<'_,core::nikon_library::NikonLibrary>,folder:bool)->core::Result<Option<serde_json::Value>>{
+ let paths=tauri::async_runtime::spawn_blocking(move||{
+  if folder{match rfd::FileDialog::new().pick_folder(){Some(p)=>core::nikon_library::folder_files(&p).map(Some),None=>Ok(None)}}else{Ok(rfd::FileDialog::new().pick_files())}
+ }).await.map_err(|e|e.to_string())??;
+ if let Some(paths)=paths{Ok(Some(state.0.lock().map_err(|e|e.to_string())?.import(&paths)?))}else{Ok(None)}
+}
+#[tauri::command]
+fn nikon_library_search(state:State<'_,core::nikon_library::NikonLibrary>,query:String,format:String,favorite:bool,offset:u32)->core::Result<serde_json::Value>{state.0.lock().map_err(|e|e.to_string())?.search(&query,&format,favorite,offset)}
+#[tauri::command]
+fn nikon_library_favorite(state:State<'_,core::nikon_library::NikonLibrary>,id:String,value:bool)->core::Result<()>{state.0.lock().map_err(|e|e.to_string())?.favorite(&id,value)}
+#[tauri::command]
+fn nikon_library_open(state:State<'_,core::nikon_library::NikonLibrary>,editor:State<'_,core::nikon_editor::NikonState>,id:String)->core::Result<serde_json::Value>{
+ let draft=state.0.lock().map_err(|e|e.to_string())?.draft(&id)?;let r=draft.review()?;
+ *editor.0.lock().map_err(|e|e.to_string())?=Some(draft);Ok(r)
+}
+#[tauri::command]
+fn nikon_library_compare(state:State<'_,core::nikon_library::NikonLibrary>,left:String,right:String)->core::Result<serde_json::Value>{state.0.lock().map_err(|e|e.to_string())?.compare(&left,&right)}
+#[tauri::command]
+async fn nikon_library_export(state:State<'_,core::nikon_library::NikonLibrary>,ids:Vec<String>,bake:bool)->core::Result<Option<serde_json::Value>>{
+ let folder=tauri::async_runtime::spawn_blocking(||rfd::FileDialog::new().pick_folder()).await.map_err(|e|e.to_string())?;
+ if let Some(p)=folder{Ok(Some(state.0.lock().map_err(|e|e.to_string())?.export_xmp(&ids,&p,bake)?))}else{Ok(None)}
+}
+
 fn main(){tauri::Builder::default().manage(AppState::default()).manage(core::nikon_editor::NikonState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
- app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_curve_preview,nikon_curve_apply,nikon_xmp_pick,nikon_xmp_apply,nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ app.manage(LocalState(Mutex::new(store)));let nikon=core::nikon_library::Store::open(&dir.join("nikon-presets.sqlite")).map_err(std::io::Error::other)?;app.manage(core::nikon_library::NikonLibrary(Mutex::new(nikon)));Ok(())
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_library_import,nikon_library_search,nikon_library_favorite,nikon_library_open,nikon_library_compare,nikon_library_export,nikon_curve_preview,nikon_curve_apply,nikon_xmp_pick,nikon_xmp_apply,nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

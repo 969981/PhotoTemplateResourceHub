@@ -1,12 +1,12 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let review=null,busy=false,inputs=[],curveDraft=null,curvePreview=null,xmpXml=null,xmpChecked=null;
+let review=null,busy=false,inputs=[],curveDraft=null,curvePreview=null,xmpXml=null,xmpChecked=null,libPage={total:0,offset:0,rows:[]},libSelected=new Set();
 const base=[["sharpening","锐化",-3,9,.25],["mid_range_sharpening","中等范围锐化",-5,5,.25],["clarity","清晰度",-5,5,.25],["contrast","对比度",-100,100,1],["highlights","高光",-100,100,1],["shadows","阴影",-100,100,1],["whites","白色",-100,100,1],["blacks","黑色",-100,100,1],["saturation","饱和度",-100,100,1]];
 const channels=[["red","红色"],["orange","橙色"],["yellow","黄色"],["green","绿色"],["cyan","青色"],["blue","蓝色"],["purple","紫色"],["magenta","洋红色"]];
 const tones=[["highlights","高光"],["midtones","中间调"],["shadows","阴影"]];
 const status=s=>{$("nikonStatus").textContent=s};
 const editable=()=>review?.recipe.semantic_status==="flexible_color";
-function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs)f.input.disabled=busy||f.inactive;for(const el of $("nikonCurvePanel").querySelectorAll("button,input"))el.disabled=busy||el.dataset.locked==="1";$("nikonXmpPick").disabled=busy||!editable();$("nikonStrict").disabled=busy;$("nikonXmpExperimental").disabled=busy;$("nikonXmpCheck").disabled=busy||!xmpXml||!editable();$("nikonXmpCommit").disabled=busy||!xmpChecked||!editable()}
+function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs)f.input.disabled=busy||f.inactive;for(const el of $("nikonCurvePanel").querySelectorAll("button,input"))el.disabled=busy||el.dataset.locked==="1";$("nikonXmpPick").disabled=busy||!editable();$("nikonStrict").disabled=busy;$("nikonXmpExperimental").disabled=busy;$("nikonXmpCheck").disabled=busy||!xmpXml||!editable();$("nikonXmpCommit").disabled=busy||!xmpChecked||!editable();libControls()}
 async function run(fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls()}}
 function section(title){const el=document.createElement("section"),h=document.createElement("h3");h.textContent=title;el.append(h);$("nikonFields").append(el);return el}
 function field(el,label,group,key,value,min,max,step){const row=document.createElement("label"),span=document.createElement("span"),input=document.createElement("input");span.textContent=label;input.type=typeof value==="number"||value===null?"number":"text";if(input.type==="number"){input.min=min;input.max=max;input.step=step}input.value=value??"";const inactive=value===null;input.disabled=inactive;input.placeholder=inactive?"不适用":"";row.append(span,input);el.append(row);inputs.push({input,group,key,value,inactive});}
@@ -22,7 +22,7 @@ function render(){const r=review.recipe;inputs=[];curveDraft=null;curvePreview=n
 }
 function request(){const result={parameters:{},colors:{}};for(const f of inputs){if(f.inactive)continue;const v=f.input.type==="number"?f.input.valueAsNumber:f.input.value;if(v===f.value)continue;if(f.input.type==="number"&&(!Number.isFinite(v)||!f.input.checkValidity()))throw Error("参数无效："+f.key);if(f.group==="name"||f.group==="comment")result[f.group]=v;else result[f.group][f.key]=v;}return result}
 function scalarPending(){const r=request();return Object.keys(r.parameters).length||Object.keys(r.colors).length||r.name!==undefined||r.comment!==undefined}function pending(){return scalarPending()||curveDraft!==null}
-$("nikonOpenPanel").onclick=()=>$("nikonDialog").showModal();
+$("nikonOpenPanel").onclick=()=>{$("nikonDialog").showModal();run(()=>libSearch(0))};
 $("nikonClose").onclick=()=>{if(!busy)$("nikonDialog").close()};
 $("nikonOpen").onclick=()=>run(async()=>{if(review&&(review.dirty||curveDraft||inputs.some(f=>!f.inactive&&String(f.input.value)!==String(f.value)))&&!confirm("放弃当前草稿并打开其他预设？"))return;const r=await invoke("nikon_open");if(r){review=r;render();status("已读取原始预设")}});
 $("nikonApply").onclick=()=>run(async()=>{if(curveDraft)throw Error("请先处理待修改曲线");review=await invoke("nikon_edit",{token:review.token,request:request()});render();status("已应用至内存草稿 · 原文件未修改")});
@@ -72,5 +72,38 @@ function xmpArgs(apply){return {token:review.token,xml:xmpXml,strict:$("nikonStr
 $("nikonXmpCheck").onclick=()=>run(async()=>{if(pending())throw Error("请先处理待修改参数或曲线");xmpChecked=null;const result=await invoke("nikon_xmp_apply",xmpArgs(false));xmpChecked=xmpArgs(false);$("nikonXmpReport").textContent=JSON.stringify(result.report,null,2);status("转换检查完成 · 草稿未修改")});
 $("nikonXmpCommit").onclick=()=>run(async()=>{if(pending())throw Error("请先处理待修改参数或曲线");if(!xmpChecked||JSON.stringify(xmpChecked)!==JSON.stringify(xmpArgs(false)))throw Error("请重新检查");if(!confirm("应用已检查的 XMP 转换？"))return;const result=await invoke("nikon_xmp_apply",xmpArgs(true));review=result.review;render();$("nikonXmpReport").textContent=JSON.stringify(result.report,null,2);status("XMP 已应用至草稿")});
 $("nikonDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+
+
+function libControls(){
+ for(const el of $("nikonLibrary").querySelectorAll("button,input,select"))el.disabled=busy;
+ $("nikonLibPrev").disabled=busy||libPage.offset===0;
+ $("nikonLibNext").disabled=busy||libPage.offset+libPage.rows.length>=libPage.total;
+ $("nikonLibCompare").disabled=busy||libSelected.size!==2;
+ $("nikonLibExport").disabled=busy||!libSelected.size;
+ $("nikonLibCount").textContent=(libPage.total?libPage.offset+1:0)+"–"+(libPage.offset+libPage.rows.length)+" / "+libPage.total+" · 已选 "+libSelected.size;
+}
+function libReport(v){$("nikonLibReport").textContent=JSON.stringify(v,null,2)}
+function renderLibrary(){
+ const root=$("nikonLibRows");root.replaceChildren();
+ for(const r of libPage.rows){
+  const row=document.createElement("div");row.className="nikon-lib-row";
+  const cb=document.createElement("input");cb.type="checkbox";cb.checked=libSelected.has(r.sha256);cb.setAttribute("aria-label","选择 "+r.name);cb.onchange=()=>{if(cb.checked){if(libSelected.size>=500){cb.checked=false;status("每批最多选择500个");return}libSelected.add(r.sha256)}else libSelected.delete(r.sha256);libControls()};
+  const meta=document.createElement("div"),name=document.createElement("strong"),small=document.createElement("div");name.textContent=r.name||r.file_name;small.className="small";small.textContent=r.file_name+" · "+r.format+" · "+r.status+" · "+r.bytes+" B";meta.append(name,small);
+  const fav=button(r.favorite?"★":"☆",()=>run(async()=>{await invoke("nikon_library_favorite",{id:r.sha256,value:!r.favorite});await libSearch(libPage.offset)}));
+  const open=button("编辑",()=>run(async()=>{if(review&&(review.dirty||curveDraft||inputs.some(f=>!f.inactive&&String(f.input.value)!==String(f.value)))&&!confirm("放弃当前草稿并打开库内预设？"))return;review=await invoke("nikon_library_open",{id:r.sha256});render();status("已打开库内副本 · 原始库记录不修改")}));
+  row.append(cb,meta,fav,open);root.append(row);
+ }
+ libControls();
+}
+async function libSearch(offset){libPage=await invoke("nikon_library_search",{query:$("nikonLibQuery").value,format:$("nikonLibFormat").value,favorite:$("nikonLibFav").checked,offset});renderLibrary()}
+async function libImport(folder){const r=await invoke("nikon_library_import",{folder});if(r){libReport(r);await libSearch(0);status("导入完成 · 新增 "+r.added+" / 重复 "+r.duplicates+" / 失败 "+r.failed)}}
+$("nikonLibFiles").onclick=()=>run(()=>libImport(false));$("nikonLibFolder").onclick=()=>run(()=>libImport(true));
+$("nikonLibSearch").onclick=()=>run(()=>libSearch(0));$("nikonLibQuery").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run(()=>libSearch(0))}};
+$("nikonLibFormat").onchange=$("nikonLibFav").onchange=()=>run(()=>libSearch(0));
+$("nikonLibPrev").onclick=()=>run(()=>libSearch(Math.max(0,libPage.offset-100)));$("nikonLibNext").onclick=()=>run(()=>libSearch(libPage.offset+100));
+$("nikonLibSelect").onclick=()=>{for(const r of libPage.rows){if(libSelected.size>=500)break;libSelected.add(r.sha256)}renderLibrary()};
+$("nikonLibClear").onclick=()=>{libSelected.clear();renderLibrary()};
+$("nikonLibCompare").onclick=()=>run(async()=>{const [left,right]=libSelected;const r=await invoke("nikon_library_compare",{left,right});libReport(r);status("参数差异 "+r.differences.length+" 项（原始 Tag 仍以二进制为准）")});
+$("nikonLibExport").onclick=()=>run(async()=>{if(!confirm("批量转换库中已选原始预设？XMP 为近似映射，不包含编辑器未保存草稿。"))return;const r=await invoke("nikon_library_export",{ids:[...libSelected],bake:$("nikonBake").checked});if(r){libReport(r);status("XMP 已导出 "+r.written+" / 失败 "+r.failed)}});
 
 controls();

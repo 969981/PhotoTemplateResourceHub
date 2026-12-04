@@ -1,0 +1,104 @@
+//! Local Nikon preset database. Source files remain untouched; no bundled third-party recipes.
+use crate::{Result,err,nikon_editor::{Draft,save_new}};
+use nikon_core::{Container,json_recipe::digest};
+use rusqlite::{Connection,params,OptionalExtension};
+use serde_json::{Value,json};
+use std::{collections::{BTreeSet,BTreeMap},fs,io::Read,path::{Path,PathBuf},sync::Mutex};
+const MAX_FILE:u64=2_000_000;
+const MAX_BATCH:usize=500;
+pub struct NikonLibrary(pub Mutex<Store>);
+pub struct Store{conn:Connection}
+impl Store{
+ pub fn open(path:&Path)->Result<Self>{let conn=Connection::open(path).map_err(err)?;Self::init(conn)}
+ fn init(conn:Connection)->Result<Self>{
+  conn.execute_batch("CREATE TABLE IF NOT EXISTS nikon_presets(sha256 TEXT PRIMARY KEY, file_name TEXT NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, status TEXT NOT NULL, bytes BLOB NOT NULL, favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN(0,1))); CREATE INDEX IF NOT EXISTS nikon_preset_name ON nikon_presets(name);").map_err(err)?;
+  Ok(Self{conn})
+ }
+ pub fn insert(&self,name:&str,bytes:&[u8])->Result<bool>{
+  if bytes.len() as u64>MAX_FILE{return Err("预设超过 2 MB".into());}
+  let c=Container::parse(bytes)?;let info=c.recipe_json()?;
+  if !matches!(info["format"].as_str(),Some("NP3"|"NCP")){return Err("未识别的 Nikon 预设格式".into());}
+  let n=self.conn.execute("INSERT OR IGNORE INTO nikon_presets(sha256,file_name,name,format,status,bytes) VALUES (?1,?2,?3,?4,?5,?6)",params![digest(bytes),name,info["name"].as_str().unwrap_or(""),info["format"].as_str().unwrap_or(""),info["semantic_status"].as_str().unwrap_or(""),bytes]).map_err(err)?;
+  Ok(n==1)
+ }
+ pub fn import(&self,paths:&[PathBuf])->Result<Value>{
+  if paths.len()>MAX_BATCH{return Err("每批最多 500 个文件".into());}
+  let mut added=0;let mut duplicates=0;let mut errors=Vec::new();
+  for p in paths{
+   let name=p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+   let result=(||{let mut data=Vec::new();fs::File::open(p).map_err(err)?.take(MAX_FILE+1).read_to_end(&mut data).map_err(err)?;self.insert(&name,&data)})();
+   match result{Ok(true)=>added+=1,Ok(false)=>duplicates+=1,Err(e)=>errors.push(json!({"file":name,"error":e}))}
+  }
+  Ok(json!({"selected":paths.len(),"added":added,"duplicates":duplicates,"failed":errors.len(),"errors":errors}))
+ }
+ pub fn search(&self,q:&str,format:&str,favorite:bool,offset:u32)->Result<Value>{
+  if q.len()>1024||!["","NP3","NCP","flexible_color","classic"].contains(&format){return Err("无效筛选条件".into());}
+  let filter=" WHERE (instr(lower(name),lower(?1))>0 OR instr(lower(file_name),lower(?1))>0 OR ?1='') AND (?2='' OR format=?2 OR status=?2 OR (?2='classic' AND status IN ('classic_np3_candidate','legacy_ncp_candidate'))) AND (?3=0 OR favorite=1)";
+  let total:i64=self.conn.query_row(&format!("SELECT count(*) FROM nikon_presets{filter}"),params![q,format,favorite],|r|r.get(0)).map_err(err)?;
+  let mut stmt=self.conn.prepare(&format!("SELECT sha256,file_name,name,format,status,length(bytes),favorite FROM nikon_presets{filter} ORDER BY favorite DESC,name COLLATE NOCASE,sha256 LIMIT 100 OFFSET ?4")).map_err(err)?;
+  let rows=stmt.query_map(params![q,format,favorite,offset],|r|Ok(json!({"sha256":r.get::<_,String>(0)?,"file_name":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"format":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"bytes":r.get::<_,i64>(5)?,"favorite":r.get::<_,bool>(6)?}))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
+  Ok(json!({"total":total,"offset":offset,"rows":rows}))
+ }
+ fn get(&self,id:&str)->Result<(String,Vec<u8>)>{
+  let result=self.conn.query_row("SELECT file_name,bytes FROM nikon_presets WHERE sha256=?1",[id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Vec<u8>>(1)?))).optional().map_err(err)?.ok_or("本地预设不存在")?;
+  if digest(&result.1)!=id{return Err("本地预设 SHA-256 不一致".into());}Ok(result)
+ }
+ pub fn favorite(&self,id:&str,value:bool)->Result<()>{
+  if self.conn.execute("UPDATE nikon_presets SET favorite=?1 WHERE sha256=?2",params![value,id]).map_err(err)?!=1{return Err("本地预设不存在".into());}Ok(())
+ }
+ pub fn draft(&self,id:&str)->Result<Draft>{let(name,bytes)=self.get(id)?;Draft::from_bytes(name,&bytes)}
+ pub fn compare(&self,left:&str,right:&str)->Result<Value>{
+  let(a,ab)=self.get(left)?;let(b,bb)=self.get(right)?;
+  let a_info=Container::parse(&ab)?.recipe_json()?;let b_info=Container::parse(&bb)?.recipe_json()?;
+  fn flatten(prefix:&str,v:&Value,out:&mut BTreeMap<String,Value>){
+   if let Some(m)=v.as_object(){for(k,v)in m{let p=if prefix.is_empty(){k.clone()}else{format!("{prefix}.{k}")};flatten(&p,v,out)}}
+   else{out.insert(prefix.into(),v.clone());}
+  }
+  let mut x=BTreeMap::new();let mut y=BTreeMap::new();
+  for k in ["parameters","parameter_states","color_blender","color_grading","classic","comment","name","format","version","semantic_status","base_mode_hex"]{
+   if let Some(v)=a_info.get(k){flatten(k,v,&mut x)}if let Some(v)=b_info.get(k){flatten(k,v,&mut y)}
+  }
+  for k in ["points","levels","lut_u16_be"]{if let Some(v)=a_info["curve"].get(k){flatten(&format!("curve.{k}"),v,&mut x)}if let Some(v)=b_info["curve"].get(k){flatten(&format!("curve.{k}"),v,&mut y)}}
+  let keys:BTreeSet<_>=x.keys().chain(y.keys()).cloned().collect();
+  let mut rows=Vec::new();for k in keys{let av=x.get(&k);let bv=y.get(&k);if av!=bv{rows.push(json!({"field":k,"left":av,"right":bv,"left_present":av.is_some(),"right_present":bv.is_some()}));}}
+  Ok(json!({"left":a,"right":b,"left_sha256":left,"right_sha256":right,"differences":rows,"byte_identical":ab==bb}))
+ }
+ pub fn export_xmp(&self,ids:&[String],folder:&Path,bake:bool)->Result<Value>{
+  if ids.is_empty()||ids.len()>MAX_BATCH{return Err("请选择 1–500 个预设".into());}
+  let unique:BTreeSet<_>=ids.iter().collect();let mut rows=Vec::new();let mut written=0;let mut failed=0;
+  for id in unique{
+   let result=(||{let(name,bytes)=self.get(id)?;let c=Container::parse(&bytes)?;
+    let partial=c.inspect()?["semantic_status"]!="flexible_color";
+    let xml=if partial{c.export_classic_xmp()?}else{c.export_xmp(bake)?};
+    let file=format!("{id}.xmp");save_new(&folder.join(&file),xml.as_bytes())?;
+    Ok::<_,String>(json!({"sha256":id,"source":name,"file":file,"status":if partial{"partial"}else{"approximate"}}))
+   })();
+   match result{Ok(v)=>{written+=1;rows.push(v)},Err(e)=>{failed+=1;rows.push(json!({"sha256":id,"status":"failed","error":e}))}}
+  }
+  Ok(json!({"written":written,"failed":failed,"results":rows,"warning":"XMP 为近似映射，经典模式为部分转换，不代表 Nikon/Adobe 实际渲染"}))
+ }
+}
+pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
+ let mut stack=vec![root.to_path_buf()];let mut files=Vec::new();let mut scanned=0usize;
+ while let Some(dir)=stack.pop(){for entry in fs::read_dir(dir).map_err(err)?{let e=entry.map_err(err)?;scanned+=1;if scanned>20000{return Err("目录扫描超过 20000 项，请缩小范围".into());}let kind=e.file_type().map_err(err)?;let p=e.path();
+  if kind.is_symlink(){continue}if kind.is_dir(){if e.file_name()!=".git"{stack.push(p)}continue}if !kind.is_file(){continue}
+  let ext=p.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
+  if ["np3","ncp","np2"].contains(&ext)||(ext.is_empty()&&{let mut head=[0u8;4];fs::File::open(&p).and_then(|mut f|f.read_exact(&mut head)).is_ok()&&&head==b"NCP\0"}){
+   files.push(p);if files.len()>MAX_BATCH{return Err("目录包含超过 500 个候选文件，请分批导入".into());}
+  }
+ }}
+ files.sort();Ok(files)
+}
+#[cfg(test)]mod tests{
+ use super::*;use nikon_core::Record;
+ fn sample(n:u8)->Vec<u8>{Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![n,1]}]}.serialize().unwrap()}
+ #[test]fn store_dedup_compare(){let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);assert!(s.insert("a.NP3",&a).unwrap());assert!(!s.insert("alias",&a).unwrap());assert!(s.insert("b.NP3",&b).unwrap());assert!(s.insert("bad",b"bad").is_err());let x=digest(&a);let y=digest(&b);
+ assert_eq!(s.search("Sample","NP3",false,0).unwrap()["total"],2);s.favorite(&x,true).unwrap();assert_eq!(s.search("","",true,0).unwrap()["total"],1);assert_eq!(s.search("","NCP",false,0).unwrap()["total"],0);
+ let r=s.compare(&x,&y).unwrap();assert_eq!(r["differences"].as_array().unwrap().len(),1);assert_eq!(r["differences"][0]["field"],"parameters.contrast");assert_eq!(s.draft(&x).unwrap().review().unwrap()["token"],x);
+ }
+ #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_corpus(){
+  let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);let first=s.import(&files).unwrap();assert_eq!(first["failed"],0);let added=first["added"].as_u64().unwrap();assert_eq!(added+first["duplicates"].as_u64().unwrap(),282);assert!(added>0);let second=s.import(&files).unwrap();assert_eq!(second["duplicates"],282);assert_eq!(second["added"],0);
+  let mut ids=Vec::new();let mut offset=0;loop{let page=s.search("","",false,offset).unwrap();let rows=page["rows"].as_array().unwrap();if rows.is_empty(){break}for row in rows{ids.push(row["sha256"].as_str().unwrap().to_string());}offset+=rows.len() as u32;}assert_eq!(ids.len()as u64,added);
+  let folder=std::env::temp_dir().join(format!("nikon-library-corpus-{}",std::process::id()));fs::create_dir(&folder).unwrap();let report=s.export_xmp(&ids,&folder,true).unwrap();assert_eq!(report["failed"],0);assert_eq!(report["written"],added);let repeated=s.export_xmp(&ids,&folder,true).unwrap();assert_eq!(repeated["written"],0);assert_eq!(repeated["failed"],added);fs::remove_dir_all(folder).unwrap();println!("Nikon library corpus: selected=282 unique={added} duplicates={} XMP={added} overwrite_rejected={added}",282-added);
+ }
+}

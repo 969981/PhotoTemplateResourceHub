@@ -23,6 +23,17 @@ jobs:
       - run: node --check desktop/ui/studio.mjs
       - run: node --check desktop/ui/nikon-editor.mjs
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: nikon-library-source
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $env:NIKON_CORPUS = (Resolve-Path nikon-library-source).Path
+          cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_library::tests::pinned_corpus -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
       - shell: pwsh
         run: |

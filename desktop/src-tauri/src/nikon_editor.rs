@@ -10,8 +10,11 @@ impl Draft{
  pub fn open(path:&Path)->Result<Self>{
   let mut bytes=Vec::new();fs::File::open(path).map_err(err)?.take(MAX+1).read_to_end(&mut bytes).map_err(err)?;
   if bytes.len() as u64>MAX{return Err("预设超过 2 MB".into());}
-  let c=Container::parse(&bytes)?;c.recipe_json()?;
-  Ok(Self{original:c.clone(),current:c,name:path.file_name().unwrap_or_default().to_string_lossy().into_owned()})
+  Self::from_bytes(path.file_name().unwrap_or_default().to_string_lossy().into_owned(),&bytes)
+ }
+ pub fn from_bytes(name:String,bytes:&[u8])->Result<Self>{
+  if bytes.len() as u64>MAX{return Err("预设超过 2 MB".into());}let c=Container::parse(bytes)?;c.recipe_json()?;
+  Ok(Self{original:c.clone(),current:c,name})
  }
  pub fn review(&self)->Result<Value>{
   let info=self.current.recipe_json()?;let original=self.original.recipe_json()?;

@@ -474,13 +474,13 @@ function inverseFields(){
   for(const [k,n,min,max,step] of [["hue","色相",-45,45,.5],["saturation","饱和度",-1,1,.01],["lightness","明度",-.3,.3,.005]])field(d,n,h[k],min,max,step,v=>h[k]=v);
  }
 }
-function inverseInstall(r){if(!r)return;inverseSession=r;inverseParams=structuredClone(r.parameters);$("inverseStrength").value=100;$("inverseAmount").textContent="100%";$("inverseImage").removeAttribute("src");$("inverseStatus").textContent=r.metrics?"拟合完成 · RGB RMSE "+r.metrics.pure_rmse.toFixed(6)+" → "+r.metrics.compensated_rmse.toFixed(6):"PTRFIT02 校验通过 · 已恢复参数";inverseHistory.reset({parameters:inverseParams,strength:100});inverseRevision++;inverseFields();inverseEnabled();}
+function inverseInstall(r){if(!r)return;inverseSession=r;inverseParams=structuredClone(r.parameters);$("inverseStrength").value=100;$("inverseAmount").textContent="100%";$("inverseImage").removeAttribute("src");$("inverseStatus").textContent=r.metrics?"拟合完成 · RGB RMSE "+r.metrics.pure_rmse.toFixed(6)+" → "+r.metrics.compensated_rmse.toFixed(6):"PTRFIT02 校验通过 · 已恢复参数";$("inverseConversionAudit").textContent=r.metrics?.native_conversion?JSON.stringify(r.metrics.native_conversion,null,2):"";inverseHistory.reset({parameters:inverseParams,strength:100});inverseRevision++;inverseFields();inverseEnabled();}
 function inverseArgs(){return {token:inverseSession.token,parameters:structuredClone(inverseParams),residualStrength:Number($("inverseStrength").value)/100};}
 function inverseRun(fn){return exclusive(async()=>{try{await fn();}catch(e){$("inverseStatus").textContent=String(e);throw e;}});}
 $("inverseConsent").onchange=inverseEnabled;
 $("inverseStrength").oninput=()=>{$("inverseAmount").textContent=$("inverseStrength").value+"%";$("inverseImage").removeAttribute("src");};
 $("inverseStrength").onchange=inverseRecord;
-$("inverseBegin").onclick=()=>inverseRun(async()=>inverseInstall(await invoke("begin_inverse_fit",{size:Number($("inverseSize").value),confirmedSrgb:$("inverseConsent").checked})));
+$("inverseBegin").onclick=()=>inverseRun(async()=>inverseInstall(await invoke("begin_inverse_fit",{size:Number($("inverseSize").value),confirmedSrgb:$("inverseConsent").checked,confirmedNativeConversion:$("inverseNativeConsent").checked})));
 $("inverseOpen").onclick=()=>inverseRun(async()=>inverseInstall(await invoke("open_inverse_fit")));
 $("inverseReset").onclick=()=>{if(inverseSession){inverseParams=structuredClone(inverseSession.parameters);inverseFields();inverseRecord();}};
 $("inverseUndo").onclick=()=>inverseRestore(inverseHistory.undo());$("inverseRedo").onclick=()=>inverseRestore(inverseHistory.redo());

@@ -74,24 +74,29 @@ fn spatial_image(im:image::DynamicImage,bytes:&[u8],strength:f32,report:&mut Val
  if let Some(losses)=report["losses"].as_array_mut(){losses.push(json!("spatial settings now approximated separately; not original Nikon algorithms"));}
  Ok(out)
 }
+/// Same native-depth rendering path used by reference evaluation.
+pub fn render_image_mode(im:image::DynamicImage,name:&str,bytes:&[u8],strength:f32,mode:&str)->Result<(image::DynamicImage,Value)>{
+ let(cube,mut report)=prepare_mode(name,bytes,33,mode)?;
+ let local=crate::catalog::parse_local(&cube,name,"cube")?;
+ let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
+ let rendered=crate::apply_selected(im,&edit,Some(&local))?;
+ let rendered=if mode=="direct_spatial"||mode=="direct_full"{spatial_image(rendered,bytes,strength,&mut report)?}else{rendered};
+ Ok((rendered,report))
+}
 pub fn render(s:&Session,name:&str,bytes:&[u8],strength:f32)->Result<Value>{
  render_mode(s,name,bytes,strength,"xmp")
 }
 pub fn render_mode(s:&Session,name:&str,bytes:&[u8],strength:f32,mode:&str)->Result<Value>{
- let(cube,mut report)=prepare_mode(name,bytes,33,mode)?;
- let local=crate::catalog::parse_local(&cube,name,"cube")?;
- let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
- let rendered=if mode=="direct_spatial"||mode=="direct_full"{let im=crate::apply_selected(s.preview.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::preview_image(&im,&s.icc)?}else{crate::preview_selected(s,&edit,Some(&local))?};
+ let(im,report)=render_image_mode(s.preview.clone(),name,bytes,strength,mode)?;
+ let rendered=crate::preview_image(&im,&s.icc)?;
  Ok(json!({"name":name,"image":rendered,"report":report,"strength":strength}))
 }
 pub fn export_full(s:&Session,name:&str,bytes:&[u8],strength:f32,path:&std::path::Path)->Result<Value>{
  export_full_mode(s,name,bytes,strength,path,"xmp")
 }
 pub fn export_full_mode(s:&Session,name:&str,bytes:&[u8],strength:f32,path:&std::path::Path,mode:&str)->Result<Value>{
- let(cube,mut report)=prepare_mode(name,bytes,33,mode)?;
- let local=crate::catalog::parse_local(&cube,name,"cube")?;
- let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
- if mode=="direct_spatial"||mode=="direct_full"{let im=crate::apply_selected(s.full.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::export_image(&im,&s.icc,path)?;}else{crate::export_selected(s,&edit,path,Some(&local))?;}
+ let(im,report)=render_image_mode(s.full.clone(),name,bytes,strength,mode)?;
+ crate::export_image(&im,&s.icc,path)?;
  Ok(json!({"report":report,"strength":strength,"source_identity":s.identity,"width":s.full.width(),"height":s.full.height()}))
 }
 pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>{

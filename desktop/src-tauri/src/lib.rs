@@ -16,6 +16,7 @@ pub mod nikon_direct;
 pub mod nikon_classic;
 pub mod nikon_similarity;
 pub mod nikon_calibration;
+pub mod nikon_reference;
 pub type Result<T> = std::result::Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]

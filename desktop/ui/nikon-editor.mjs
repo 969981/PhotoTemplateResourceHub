@@ -343,4 +343,11 @@ $("nikonResponseScan").onclick=()=>run(async()=>{
  status("九级扫描 "+r.fields+" 项 / "+r.evaluations+" 次 · 非相机标定")
 });
 
+
+$("nikonReferenceCompare").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_reference_compare",{mode:$("nikonRenderMode").value});if(!r){status("已取消参考清单");return}
+ const report=r.report;
+ calibrationTable(["区域","像素数","RGB RMSE","色块均值 ΔE76 D65"],report.regions.map(v=>[v.id,v.pixels,v.rgb_rmse.toFixed(6),v.patch_mean_delta_e76_d65.toFixed(4)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(report,null,2);status("参考测量 "+report.summary.region_count+" 区域 · "+(r.saved?"已另存JSON":"未保存")+" · 不是相机等价证明")
+});
 controls();

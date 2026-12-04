@@ -1,0 +1,34 @@
+{
+  "schema_version": "nikon-reference-v1",
+  "dataset_id": "z8-nxstudio-example-replace",
+  "reference_origin": "nx_studio",
+  "camera": "Nikon Z8",
+  "firmware": "REPLACE",
+  "reference_software": "NX Studio version REPLACE",
+  "capture_notes": "REPLACE: same NEF, input export baseline, preset applied reference, fixed WB/exposure, no other adjustments, crop/orientation/alignment identical",
+  "source": {
+    "file": "input.png",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "reference": {
+    "file": "reference.png",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "preset": {
+    "file": "preset.NP3",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "width": 1000,
+  "height": 800,
+  "assume_srgb_if_missing": false,
+  "alignment_confirmed": false,
+  "regions": [
+    {
+      "id": "patch-01",
+      "x": 100,
+      "y": 100,
+      "width": 30,
+      "height": 30
+    }
+  ]
+}

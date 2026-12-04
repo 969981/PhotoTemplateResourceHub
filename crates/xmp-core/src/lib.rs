@@ -40,6 +40,11 @@ impl Report{
   let data=base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect();
   lut_core::Lut::new(n,[0.;3],[1.;3],data)
  }
+ pub fn generate_lut_with_master(&self,n:usize,master:&[u16])->Result<lut_core::Lut,String>{
+  self.advanced.validate()?;let base=self.parameters()?.generate_with_master_lut(n,master)?;
+  let data=base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect();
+  lut_core::Lut::new(n,[0.;3],[1.;3],data)
+ }
  pub fn parameters(&self)->Result<Parameters,String>{
   let p:Parameters=serde_json::from_value(self.parameters.clone()).map_err(|e|e.to_string())?;p.validate()?;Ok(p)
  }

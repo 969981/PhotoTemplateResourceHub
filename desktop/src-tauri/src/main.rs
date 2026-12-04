@@ -251,37 +251,37 @@ fn nikon_library_parents(state:State<'_,core::nikon_library::NikonLibrary>,id:St
 
 
 #[tauri::command]
-async fn nikon_photo_preview(editor:State<'_,core::nikon_editor::NikonState>,photo:State<'_,AppState>,token:String,strength:f32)->core::Result<serde_json::Value>{
+async fn nikon_photo_preview(editor:State<'_,core::nikon_editor::NikonState>,photo:State<'_,AppState>,token:String,strength:f32,mode:String)->core::Result<serde_json::Value>{
  let(name,bytes,_)=editor.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入预设")?.snapshot(&token)?;
  let session=photo.current()?;
- tauri::async_runtime::spawn_blocking(move||core::nikon_preview::batch(&session,vec![(name,bytes)],strength)).await.map_err(|e|e.to_string())?
+ tauri::async_runtime::spawn_blocking(move||core::nikon_preview::batch_mode(&session,vec![(name,bytes)],strength,&mode)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn nikon_photo_compare(library:State<'_,core::nikon_library::NikonLibrary>,photo:State<'_,AppState>,ids:Vec<String>,strength:f32)->core::Result<serde_json::Value>{
+async fn nikon_photo_compare(library:State<'_,core::nikon_library::NikonLibrary>,photo:State<'_,AppState>,ids:Vec<String>,strength:f32,mode:String)->core::Result<serde_json::Value>{
  if ids.is_empty()||ids.len()>4{return Err("请选择1–4个库内预设".into());}
  let items={let db=library.0.lock().map_err(|e|e.to_string())?;let mut rows=Vec::new();for id in ids{let d=db.draft(&id)?;let r=d.review()?;let(_,bytes,_)=d.snapshot(&id)?;let name=r["recipe"]["name"].as_str().filter(|v|!v.is_empty()).or_else(||r["file_name"].as_str()).unwrap_or("Nikon").to_string();rows.push((name,bytes));}rows};
  let session=photo.current()?;
- tauri::async_runtime::spawn_blocking(move||core::nikon_preview::batch(&session,items,strength)).await.map_err(|e|e.to_string())?
+ tauri::async_runtime::spawn_blocking(move||core::nikon_preview::batch_mode(&session,items,strength,&mode)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
-async fn nikon_export_cube(editor:State<'_,core::nikon_editor::NikonState>,token:String,size:usize)->core::Result<Option<serde_json::Value>>{
+async fn nikon_export_cube(editor:State<'_,core::nikon_editor::NikonState>,token:String,size:usize,mode:String)->core::Result<Option<serde_json::Value>>{
  let(name,bytes,_)=editor.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入预设")?.snapshot(&token)?;
  tauri::async_runtime::spawn_blocking(move||{
   let p=match rfd::FileDialog::new().add_filter("3D CUBE",&["cube"]).set_file_name("nikon-approximate.cube").save_file(){Some(p)=>p,None=>return Ok(None)};
   if p.extension().and_then(|v|v.to_str()).map(|s|s.eq_ignore_ascii_case("cube"))!=Some(true){return Err("请选择 CUBE 文件".into());}
-  let(cube,report)=core::nikon_preview::prepare_size(&name,&bytes,size)?;core::nikon_editor::save_new(&p,&cube)?;Ok(Some(report))
+  let(cube,report)=core::nikon_preview::prepare_mode(&name,&bytes,size,&mode)?;core::nikon_editor::save_new(&p,&cube)?;Ok(Some(report))
  }).await.map_err(|e|e.to_string())?
 }
 
 
 #[tauri::command]
-async fn nikon_photo_export(editor:State<'_,core::nikon_editor::NikonState>,photo:State<'_,AppState>,token:String,strength:f32)->core::Result<Option<serde_json::Value>>{
+async fn nikon_photo_export(editor:State<'_,core::nikon_editor::NikonState>,photo:State<'_,AppState>,token:String,strength:f32,mode:String)->core::Result<Option<serde_json::Value>>{
  let(name,bytes,_)=editor.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入预设")?.snapshot(&token)?;
  let session=photo.current()?;
  tauri::async_runtime::spawn_blocking(move||{
   let p=match rfd::FileDialog::new().add_filter("16位 PNG",&["png"]).set_file_name("nikon-approximate.png").save_file(){Some(p)=>p,None=>return Ok(None)};
   if p.extension().and_then(|v|v.to_str()).map(|s|s.eq_ignore_ascii_case("png"))!=Some(true){return Err("请选择 PNG 文件".into());}
-  Ok(Some(core::nikon_preview::export_full(&session,&name,&bytes,strength,&p)?))
+  Ok(Some(core::nikon_preview::export_full_mode(&session,&name,&bytes,strength,&p,&mode)?))
  }).await.map_err(|e|e.to_string())?
 }
 

@@ -1,0 +1,39 @@
+name: Nikon asset library audit
+on:
+  pull_request:
+    paths:
+      - 'desktop/src-tauri/src/asset_library.rs'
+      - 'desktop/src-tauri/src/asset_backup.rs'
+      - 'crates/nikon-core/**'
+      - '.github/workflows/nikon-asset-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: 969981/Nikon-Recipes
+          ref: 5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697
+          path: build/nikon-corpus
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow==11.3.0
+      - run: python desktop/make_icon.py
+      - shell: pwsh
+        run: |
+          $env:NIKON_CORPUS = Join-Path (Get-Location) "build/nikon-corpus"
+          $env:NIKON_ASSET_AUDIT = Join-Path (Get-Location) "build/nikon-asset-audit/summary.json"
+          cargo test --release --manifest-path desktop/src-tauri/Cargo.toml --lib pinned_nikon_asset_corpus -- --ignored --nocapture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nikon-asset-aggregate-audit
+          path: build/nikon-asset-audit/summary.json
+          if-no-files-found: error

@@ -2,6 +2,7 @@
 use super::{Band, Curves, Parameters};
 use lut_core::Lut;
 pub mod persistence;
+pub mod perceptual;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ErrorStats {

@@ -22,8 +22,8 @@ jobs:
       - run: cargo test -p nikon-core
       - run: cargo test --release -p nikon-core pinned_native_mutation_audit -- --ignored --nocapture
         env:
-          NIKON_CORPUS: build/nikon-corpus
-          NIKON_NATIVE_AUDIT: build/nikon-native-audit/summary.json
+          NIKON_CORPUS: ${{ github.workspace }}/build/nikon-corpus
+          NIKON_NATIVE_AUDIT: ${{ github.workspace }}/build/nikon-native-audit/summary.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

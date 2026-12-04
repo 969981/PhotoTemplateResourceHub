@@ -189,3 +189,7 @@ V3.8 Windows 已通过全部CI（22个Rust桌面测试、5个JS测试、282个�
 ## V4.2 实验空间细节处理
 
 V3.9 实测12对零距离：9对仅名称Tag，3对存在清晰度/经典滤镜差异，完整17/33阶LUT均一致。新增 direct_spatial 模式，在直接色彩（经典回退）后进行三尺度亮度局部对比：归一化短边半径约1/4/16像素每1000像素，边缘扩展的可分离滑动均值，经验增益0.12/0.10/0.08，支持正负参数。原生RGB/RGBA8/16位保留，非透明alpha才可执行，零强度精确无操作，最多6000万像素。预览/PNG均接入；CUBE仍只含全局色彩并明确报告空间效果未应用，经典滤镜未实现。新增合成边缘、平场、alpha、强度测试及282文件空间参数/图像回归；尚未验证原厂相机算法或实机效果。旧模式与相似度缓存不改。
+## V4.3 经典单色滤镜与碰撞复验
+
+V4.0 实测154/154曲线LUT变化、128/128无曲线一致，最大17阶RGB RMS=0.00540310。实际文件证据 Onipan HC 0C00=8100，+R=8300；Premium Dreamy Mono=8400，Peep=8300。ExifTool Nikon PictureControl FilterEffect/ToningEffect枚举（https://exiftool.sourceforge.net/TagNames/Nikon.html）与 Nikon Z8 官方说明（https://onlinemanual.nikonimglib.com/z8/en/picture_controls_37.html）交叉支持候选名称；不证明独立NP3全部枚举或相机系数。
+新增 direct_full opt-in 模式：经典已知Monochrome或有效滤镜候选枚举使用实验RGB加权灰度，再应用现有曲线/基础映射及可选色调，最后图像空间处理。滤镜权重为自定；未知码值不推断名称，非单色候选保留direct_color。调色类型0x80–0x89候选，非B&W仅在数值强度1–7时应用，强度尺度未经实机验证。Deep Tone原厂内置滤镜未复现。旧四模式不变。专项CI逐个审计18经典预设、并在合成彩色边缘图像上验证三组已知碰撞是否分离，不代表真实相机验证。

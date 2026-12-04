@@ -20,10 +20,10 @@ pub const DIRECT_CURVE:&str="nikon-stored-curve-hybrid-v1";
 /// Only the master curve bypasses the intermediate 16-point XMP sampling.
 pub fn prepare_mode(name:&str,bytes:&[u8],size:usize,mode:&str)->Result<(Vec<u8>,Value)>{
  if mode=="xmp"{return prepare_size(name,bytes,size);}
- if mode=="direct_spatial"{
-  let(cube,mut report)=prepare_mode(name,bytes,size,"direct_color")?;
+ if mode=="direct_spatial"||mode=="direct_full"{
+  let(cube,mut report)=if mode=="direct_full"{crate::nikon_classic::prepare(name,bytes,size)?}else{prepare_mode(name,bytes,size,"direct_color")?};
   let(_,spatial)=spatial_parameters(bytes)?;
-  report["requested_algorithm"]=json!("nikon-direct-spatial-v1");
+  report["requested_algorithm"]=json!(if mode=="direct_full"{"nikon-direct-full-experiment-v1"}else{"nikon-direct-spatial-v1"});
   report["spatial"]=spatial;report["spatial_applied"]=json!(false);
   report["spatial_note"]=json!("CUBE contains global color only; spatial filters cannot be encoded in LUT");
   return Ok((cube,report));
@@ -70,7 +70,7 @@ fn spatial_image(im:image::DynamicImage,bytes:&[u8],strength:f32,report:&mut Val
  let(p,details)=spatial_parameters(bytes)?;let radii=image_core::spatial::radii(im.width(),im.height());
  let out=image_core::spatial::apply(im,p,strength)?;
  report["spatial"]=details;report["spatial_applied"]=json!(!p.neutral()&&strength!=0.);
- report["spatial_radii_px"]=json!(radii);report["spatial_note"]=json!("experimental post-color multiscale luma detail; filter effect and camera algorithms not restored");
+ report["spatial_radii_px"]=json!(radii);report["spatial_note"]=json!("experimental post-color multiscale luma detail; camera algorithms not restored; classic filter status in color report");
  if let Some(losses)=report["losses"].as_array_mut(){losses.push(json!("spatial settings now approximated separately; not original Nikon algorithms"));}
  Ok(out)
 }
@@ -81,7 +81,7 @@ pub fn render_mode(s:&Session,name:&str,bytes:&[u8],strength:f32,mode:&str)->Res
  let(cube,mut report)=prepare_mode(name,bytes,33,mode)?;
  let local=crate::catalog::parse_local(&cube,name,"cube")?;
  let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
- let rendered=if mode=="direct_spatial"{let im=crate::apply_selected(s.preview.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::preview_image(&im,&s.icc)?}else{crate::preview_selected(s,&edit,Some(&local))?};
+ let rendered=if mode=="direct_spatial"||mode=="direct_full"{let im=crate::apply_selected(s.preview.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::preview_image(&im,&s.icc)?}else{crate::preview_selected(s,&edit,Some(&local))?};
  Ok(json!({"name":name,"image":rendered,"report":report,"strength":strength}))
 }
 pub fn export_full(s:&Session,name:&str,bytes:&[u8],strength:f32,path:&std::path::Path)->Result<Value>{
@@ -91,14 +91,14 @@ pub fn export_full_mode(s:&Session,name:&str,bytes:&[u8],strength:f32,path:&std:
  let(cube,mut report)=prepare_mode(name,bytes,33,mode)?;
  let local=crate::catalog::parse_local(&cube,name,"cube")?;
  let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
- if mode=="direct_spatial"{let im=crate::apply_selected(s.full.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::export_image(&im,&s.icc,path)?;}else{crate::export_selected(s,&edit,path,Some(&local))?;}
+ if mode=="direct_spatial"||mode=="direct_full"{let im=crate::apply_selected(s.full.clone(),&edit,Some(&local))?;let im=spatial_image(im,bytes,strength,&mut report)?;crate::export_image(&im,&s.icc,path)?;}else{crate::export_selected(s,&edit,path,Some(&local))?;}
  Ok(json!({"report":report,"strength":strength,"source_identity":s.identity,"width":s.full.width(),"height":s.full.height()}))
 }
 pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>{
  batch_mode(s,items,strength,"xmp")
 }
 pub fn batch_mode(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32,mode:&str)->Result<Value>{
- if mode!="xmp"&&mode!="stored_curve"&&mode!="direct_color"&&mode!="direct_spatial"{return Err("unknown Nikon render mode".into());}
+ if mode!="xmp"&&mode!="stored_curve"&&mode!="direct_color"&&mode!="direct_spatial"&&mode!="direct_full"{return Err("unknown Nikon render mode".into());}
  if items.is_empty()||items.len()>4||!strength.is_finite()||!(0. ..=1.).contains(&strength){return Err("请选择1–4个预设，强度须为0–100%".into());}
  let before=crate::opened(s)?;
  let results:Vec<_>=items.into_iter().map(|(name,bytes)|match render_mode(s,&name,&bytes,strength,mode){Ok(v)=>v,Err(e)=>json!({"name":name,"error":e})}).collect();

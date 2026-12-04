@@ -65,6 +65,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_preview::tests::pinned_spatial -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_classic::tests::pinned_classic_collisions -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
       - shell: pwsh
         run: |

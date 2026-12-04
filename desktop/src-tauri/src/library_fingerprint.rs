@@ -11,7 +11,7 @@ pub struct Match{pub id:String,pub name:String,pub format:String,pub size:usize,
 pub struct Skip{pub id:String,pub reason:String}
 #[derive(Serialize,Debug)]
 pub struct DuplicateReport{pub version:&'static str,pub input_points:usize,pub channel_values:usize,pub reference_id:String,pub reference_fingerprint:String,pub checked:usize,pub skipped:Vec<Skip>,pub matches:Vec<Match>,pub next_after:Option<String>}
-fn hash(s:&Signature)->Result<String>{let mut h=Sha256::new();h.update(VERSION.as_bytes());h.update(s.quantized_bytes()?);Ok(format!("{:x}",h.finalize()))}
+pub(super) fn hash(s:&Signature)->Result<String>{let mut h=Sha256::new();h.update(VERSION.as_bytes());h.update(s.quantized_bytes()?);Ok(format!("{:x}",h.finalize()))}
 impl Store{
  pub fn compare_local(&mut self,id:&str,after:&str)->Result<DuplicateReport>{
   if id.len()!=70||!id.starts_with("local:")||after.len()>70{return Err("invalid LUT comparison identity".into());}

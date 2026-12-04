@@ -3,11 +3,11 @@ const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={},xmpCurves={},draftRevision=0,authoredDraft=null,authoredChanges={},authoredRevision=0,authoredShape=null;
 const authoredHistory=new EditHistory(50);let authoredTimer,authoredInFlight=false,authoredQueued=false;
-let favorites=new Set();let localCategories=[],manageId=null;let duplicateId=null,duplicateAfter=null;
+let favorites=new Set();let localCategories=[],manageId=null;let duplicateId=null,duplicateAfter=null;let groupAfter=null;
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localIndex").disabled=busy;$("localGroups").disabled=busy;$("localGroupsMore").disabled=busy||!groupAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId}
 function filteredRecipes(){const q=$("search").value.trim().toLowerCase();return recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
@@ -259,3 +259,22 @@ async function compareLocal(reset){
 }
 $("localCompare").onclick=()=>exclusive(()=>compareLocal(true));
 $("localCompareMore").onclick=()=>exclusive(()=>compareLocal(false));
+
+$("localIndex").onclick=()=>exclusive(async()=>{
+ let after="",rebuilt=0,reused=0,skipped=0;const refresh=$("localIndexRefresh").checked;
+ $("localGroupRows").replaceChildren();groupAfter=null;
+ do{const r=await invoke("index_local_fingerprints",{after,refresh});rebuilt+=r.rebuilt;reused+=r.reused;skipped+=r.skipped.length;after=r.next_after;
+ $("localIndexStatus").textContent="索引 "+r.indexed+"/"+r.total+" · 新建/重算 "+rebuilt+" · 复用 "+reused+" · 跳过 "+skipped;
+ for(const item of r.skipped){const p=document.createElement("p");p.className="small";p.textContent=item.id+"："+item.reason;$("localGroupRows").append(p)}
+ }while(after);
+});
+async function showFingerprintGroups(reset){
+ if(reset){groupAfter="";$("localGroupRows").replaceChildren()}
+ if(groupAfter===null)return;
+ const r=await invoke("local_fingerprint_groups",{after:groupAfter});groupAfter=r.next_after;
+ $("localIndexStatus").textContent="已索引 "+r.indexed+"/"+r.total_templates+"；本页 "+r.groups.length+" 个相同量化指纹组"+(groupAfter?"，还有下一页":"");
+ for(const group of r.groups){const d=document.createElement("details"),title=document.createElement("summary");title.textContent=group.count+" 项 · "+group.fingerprint.slice(0,12);d.append(title);
+ for(const m of group.members){const b=document.createElement("button");b.textContent=m.name+" · "+m.format+" "+m.size+"³"+(m.archived?" · 已归档":"");b.onclick=()=>{if(busy)return;selected=m.id;list();schedule()};d.append(b)}
+ if(group.count>group.members.length){const p=document.createElement("p");p.textContent="仅展示前 "+group.members.length+" 项";d.append(p)}$("localGroupRows").append(d)}
+}
+$("localGroups").onclick=()=>exclusive(()=>showFingerprintGroups(true));$("localGroupsMore").onclick=()=>exclusive(()=>showFingerprintGroups(false));

@@ -18,6 +18,9 @@ pub use library_merge::MergeReport;
 #[path="library_fingerprint.rs"]
 mod library_fingerprint;
 pub use library_fingerprint::DuplicateReport;
+#[path="fingerprint_index.rs"]
+mod fingerprint_index;
+pub use fingerprint_index::{IndexPage,GroupPage};
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;
@@ -28,6 +31,8 @@ impl Store{
   CREATE TABLE IF NOT EXISTS authored_recipe(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name));
   CREATE TABLE IF NOT EXISTS authored_lineage(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,parent_local_id TEXT NOT NULL REFERENCES local_lut(id),parent_recipe_sha256 TEXT NOT NULL,parent_name TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name));
   CREATE TABLE IF NOT EXISTS local_metadata(local_id TEXT PRIMARY KEY REFERENCES local_lut(id),display_name TEXT NOT NULL,category TEXT NOT NULL,tags_json TEXT NOT NULL,archived INTEGER NOT NULL CHECK(archived IN (0,1)));
+  CREATE TABLE IF NOT EXISTS lut_fingerprint(local_id TEXT NOT NULL REFERENCES local_lut(id),version TEXT NOT NULL,fingerprint TEXT NOT NULL,PRIMARY KEY(local_id,version));
+  CREATE INDEX IF NOT EXISTS lut_fingerprint_group ON lut_fingerprint(version,fingerprint,local_id);
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }

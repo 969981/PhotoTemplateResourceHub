@@ -19,6 +19,7 @@ fn check_source(db:&Connection)->Result<()>{
  while let Some(r)=rows.next().map_err(err)?{
   let schema:String=r.get(0).map_err(err)?;let name:String=r.get(1).map_err(err)?;let kind:String=r.get(2).map_err(err)?;
   if schema!="main"||name=="sqlite_schema"{continue;}
+  if name=="lut_fingerprint"&&kind=="table"{continue;}
   if kind!="table"||!TABLES.contains(&name.as_str()){return Err(format!("unsupported backup table: {name}"));}
   found.insert(name);
  }

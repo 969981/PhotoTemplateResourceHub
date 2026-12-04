@@ -109,6 +109,15 @@ impl Store{
   let mut r=sim::analyze_version(entries,threshold,version)?;r["library_count"]=json!(total);r["cache_hits"]=json!(hits);r["failures"]=json!(failures);Ok(r)
  }
 
+
+ pub fn style_migration(&self,threshold:f64)->Result<Value>{
+  use crate::nikon_similarity::{self as sim,VERSION,VERSION_V2};
+  let old=self.style_analysis_version(threshold,VERSION)?;
+  let new=self.style_analysis_version(threshold,VERSION_V2)?;
+  if old["count"]!=old["library_count"]||new["count"]!=new["library_count"]{return Err("无法比较不完整的特征索引，请先检查分析失败记录".into());}
+  sim::migration(&old,&new)
+ }
+
  pub fn zero_distance_audit(&self)->Result<Value>{
   let analysis=self.style_analysis(0.)?;self.audit_zero_pairs(&analysis)
  }
@@ -236,6 +245,11 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  let old_again=s.style_analysis_version(0.03,VERSION).unwrap();assert_eq!(old_again["cache_hits"],282);assert_eq!(old_again["matrix"],old["matrix"]);
  assert_eq!(separated+preserved,12);
  println!("Nikon style V2 corpus: count=282 dimension=474 changed_pairs={changed} old_zero_separated={separated} old_zero_preserved={preserved} new_zero={new_zero} near_pairs={} clusters={} cache_hits=282",new["near_pairs"],new["clusters"].as_array().unwrap().len());
+ let migration=crate::nikon_similarity::migration(&old,&new).unwrap();assert_eq!(migration["count"],282);assert_eq!(migration["changed_distances"],34804);assert_eq!(migration["old_groups"],264);assert_eq!(migration["new_groups"],259);
+ let near=&migration["near_pairs"];assert_eq!(near["old_only"].as_u64().unwrap()+near["both"].as_u64().unwrap(),22);assert_eq!(near["new_only"].as_u64().unwrap()+near["both"].as_u64().unwrap(),27);
+ let overlap=migration["group_overlap"].as_array().unwrap();assert_eq!(overlap.iter().map(|v|v["count"].as_u64().unwrap()).sum::<u64>(),282);
+ let sweep=migration["threshold_sweep"].as_array().unwrap();assert!(sweep.windows(2).all(|p|p[0]["old_near"].as_u64()<=p[1]["old_near"].as_u64()&&p[0]["new_near"].as_u64()<=p[1]["new_near"].as_u64()));
+ println!("Nikon migration corpus: {}",json!({"old_groups":migration["old_groups"],"new_groups":migration["new_groups"],"unchanged_membership_groups":migration["unchanged_membership_groups"],"split_old_groups":migration["split_old_groups"],"merged_new_groups":migration["merged_new_groups"],"same_group_pairs":migration["same_group_pairs"],"near_pairs":migration["near_pairs"],"mean_absolute_delta":migration["mean_absolute_delta"],"mean_signed_delta":migration["mean_signed_delta"],"threshold_sweep":migration["threshold_sweep"]}));
  }
 
  #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_style_analysis(){

@@ -144,6 +144,60 @@ pub fn analyze_version(mut entries:Vec<StyleEntry>,threshold:f64,version:&str)->
 
 /// Audit collisions in the 426-dimensional probe fingerprint without assuming
 /// a collision means identical appearance. Preserve the original record order.
+
+/// Compare two complete versioned analyses of the identical library snapshot.
+/// Group IDs are local to an analysis; compare membership, never group numbers.
+pub fn migration(old:&Value,new:&Value)->Result<Value>{
+ use serde_json::json;
+ use std::collections::{BTreeMap,BTreeSet};
+ if old["algorithm"]!=VERSION||new["algorithm"]!=VERSION_V2||old["threshold"]!=new["threshold"]||old["entries"]!=new["entries"]{return Err("incompatible analysis snapshots".into());}
+ let entries=old["entries"].as_array().ok_or("missing entries")?;
+ let n=entries.len();
+ if n>500{return Err("too many entries".into());}
+ let threshold=old["threshold"].as_f64().filter(|x|(0. ..=0.20).contains(x)).ok_or("invalid threshold")?;
+ let ids:Vec<&str>=entries.iter().map(|e|e["sha256"].as_str().ok_or("missing identity")).collect::<std::result::Result<_,_>>()?;
+ if ids.iter().copied().collect::<BTreeSet<_>>().len()!=n{return Err("duplicate identities".into());}
+ fn groups<'a>(r:&'a Value,ids:&[&str])->Result<BTreeMap<&'a str,usize>>{
+  let mut out=BTreeMap::new();
+  for (g,group) in r["clusters"].as_array().ok_or("missing clusters")?.iter().enumerate(){
+   for id in group["members"].as_array().ok_or("missing members")?{
+    let id=id.as_str().ok_or("invalid identity")?;
+    if !ids.contains(&id)||out.insert(id,g).is_some(){return Err("invalid partition".into());}
+   }
+  }
+  if out.len()!=ids.len(){return Err("incomplete partition".into());}Ok(out)
+ }
+ let a=groups(old,&ids)?;let b=groups(new,&ids)?;
+ let mut overlap=BTreeMap::<(usize,usize),usize>::new();
+ let mut from=BTreeMap::<usize,BTreeSet<usize>>::new();let mut to=BTreeMap::<usize,BTreeSet<usize>>::new();
+ for &id in &ids{let x=a[id];let y=b[id];*overlap.entry((x,y)).or_default()+=1;from.entry(x).or_default().insert(y);to.entry(y).or_default().insert(x);}
+ let overlap_rows:Vec<_>=overlap.into_iter().map(|((x,y),count)|json!({"old_group":x+1,"new_group":y+1,"count":count})).collect();
+ let unchanged_groups=from.iter().filter(|(&x,ys)|ys.len()==1&&to[ys.iter().next().unwrap()].len()==1&&to[ys.iter().next().unwrap()].contains(&x)).count();
+ let split_groups=from.values().filter(|s|s.len()>1).count();let merged_groups=to.values().filter(|s|s.len()>1).count();
+ let mut together=[0usize;4];let mut near=[0usize;4];let mut changed=Vec::<(f64,usize,usize,f64,f64)>::new();
+ let mut abs_sum=0.;let mut signed_sum=0.;let mut count=0usize;
+ let mut thresholds=vec![0.,0.005,0.01,0.02,0.03,0.05,0.075,0.10,0.15,0.20,threshold];
+ thresholds.sort_by(f64::total_cmp);thresholds.dedup();
+ let mut sweeps=vec![[0usize;4];thresholds.len()];
+ let mut transitions=Vec::new();
+ for i in 0..n{for j in i+1..n{
+  let x=old["matrix"][i][j].as_f64();let y=new["matrix"][i][j].as_f64();
+  let (x,y)=match(x,y){(None,None)=>continue,(Some(x),Some(y)) if (0. ..=1.).contains(&x)&&(0. ..=1.).contains(&y)=>(x,y),_=>return Err("incompatible distance matrices".into())};
+  count+=1;let delta=y-x;signed_sum+=delta;abs_sum+=delta.abs();
+  if delta!=0.{changed.push((delta.abs(),i,j,x,y));}
+  let co=usize::from(a[ids[i]]==a[ids[j]])*2+usize::from(b[ids[i]]==b[ids[j]]);together[co]+=1;
+  let near_code=usize::from(x<=threshold)*2+usize::from(y<=threshold);near[near_code]+=1;
+  if co==1||co==2||near_code==1||near_code==2{transitions.push(json!({"left":entries[i],"right":entries[j],"old_distance":x,"new_distance":y,"old_same_group":co>=2,"new_same_group":co%2==1,"old_near":near_code>=2,"new_near":near_code%2==1}));}
+  for (k,&t) in thresholds.iter().enumerate(){sweeps[k][usize::from(x<=t)*2+usize::from(y<=t)]+=1;}
+ }}
+ if old["comparable_pairs"].as_u64()!=Some(count as u64)||new["comparable_pairs"].as_u64()!=Some(count as u64){return Err("distance count mismatch".into());}
+ changed.sort_by(|a,b|b.0.total_cmp(&a.0).then_with(||a.1.cmp(&b.1)).then_with(||a.2.cmp(&b.2)));
+ let biggest:Vec<_>=changed.iter().take(30).map(|&(d,i,j,x,y)|json!({"left":entries[i],"right":entries[j],"old_distance":x,"new_distance":y,"absolute_delta":d})).collect();
+ let counts=|v:[usize;4]|json!({"neither":v[0],"new_only":v[1],"old_only":v[2],"both":v[3]});
+ let sweep:Vec<_>=thresholds.into_iter().zip(sweeps).map(|(t,v)|json!({"threshold":t,"old_near":v[2]+v[3],"new_near":v[1]+v[3],"new_only":v[1],"old_only":v[2],"both":v[3]})).collect();
+ Ok(json!({"old_algorithm":VERSION,"new_algorithm":VERSION_V2,"threshold":threshold,"count":n,"comparable_pairs":count,"changed_distances":changed.len(),"mean_absolute_delta":if count>0{Some(abs_sum/count as f64)}else{None},"mean_signed_delta":if count>0{Some(signed_sum/count as f64)}else{None},"old_groups":from.len(),"new_groups":to.len(),"unchanged_membership_groups":unchanged_groups,"split_old_groups":split_groups,"merged_new_groups":merged_groups,"group_overlap":overlap_rows,"same_group_pairs":counts(together),"near_pairs":counts(near),"threshold_sweep":sweep,"largest_distance_changes":biggest,"pair_transitions":transitions,"warning":"Threshold sweep compares near pairs, not partitions at alternate thresholds; algorithm differences are not measured camera errors. No categories or source files are changed."}))
+}
+
 pub fn collision_detail(left:&[u8],right:&[u8])->Result<Value>{
  use serde_json::json;
  use nikon_core::Container;
@@ -214,6 +268,14 @@ pub fn collision_detail(left:&[u8],right:&[u8])->Result<Value>{
  assert_eq!(x.len(),474);assert_eq!(&x[..DIM],&y[..DIM]);assert_ne!(&x[DIM..],&y[DIM..]);
  assert!(distance_version(&x,&y,VERSION_V2).unwrap()>0.);assert_eq!(distance_version(&x,&x,VERSION_V2).unwrap(),0.);
  assert!(distance_version(&x,&y,VERSION).is_err());assert!(vector_version("a",&a,"invalid").is_err());
+ }
+ #[test]fn migration_partitions(){
+ let entry=|id:&str,v:f32,version:&str|StyleEntry{id:id.into(),name:id.into(),mode:"flex".into(),category:String::new(),vector:vec![v;dimension(version).unwrap()]};
+ let old=analyze_version(vec![entry("a",0.,VERSION),entry("b",0.01,VERSION),entry("c",0.5,VERSION)],0.03,VERSION).unwrap();
+ let new=analyze_version(vec![entry("a",0.,VERSION_V2),entry("b",0.5,VERSION_V2),entry("c",0.51,VERSION_V2)],0.03,VERSION_V2).unwrap();
+ let r=migration(&old,&new).unwrap();assert_eq!(r["count"],3);assert_eq!(r["same_group_pairs"]["old_only"],1);assert_eq!(r["same_group_pairs"]["new_only"],1);assert_eq!(r["split_old_groups"],1);assert_eq!(r["merged_new_groups"],1);assert_eq!(r["pair_transitions"].as_array().unwrap().len(),2);
+ let sweep=r["threshold_sweep"].as_array().unwrap();assert!(sweep.windows(2).all(|p|p[0]["old_near"].as_u64()<=p[1]["old_near"].as_u64()&&p[0]["new_near"].as_u64()<=p[1]["new_near"].as_u64()));
+ assert!(migration(&new,&old).is_err());
  }
  #[test]fn metric(){let a=vec![0.;DIM];let b=vec![1.;DIM];assert_eq!(distance(&a,&a).unwrap(),0.);assert_eq!(distance(&a,&b).unwrap(),1.);assert_eq!(distance(&a,&b),distance(&b,&a));assert!(distance(&a,&[0.]).is_err());}
 }

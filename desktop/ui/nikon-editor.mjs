@@ -199,7 +199,7 @@ function clearStyleMap(){
  styleSnapshot=null;heatOrder=[];projectionHits=[];
  $("nikonStyleMap").hidden=true;
  $("nikonStyleSummary").textContent="";
- $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();
 }
 function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
 function drawHeat(){
@@ -281,5 +281,19 @@ $("nikonZeroAudit").onclick=()=>run(async()=>{
  libReport({zero_pairs:r.zero_pairs,classes:r.classes,feature_failures:r.feature_failures,warning:r.warning});status("零距离审计完成 · 不代表原版相机色彩等价")
 });
 $("nikonZeroExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_zero_export");status(ok?"已另存零距离审计 JSON":"已取消导出")});
+
+
+$("nikonMigrationRun").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_style_migration",{threshold:styleThreshold()});
+ $("nikonMigrationSummary").textContent=r.count+" 项 · 分组 "+r.old_groups+" → "+r.new_groups+" · 成员不变 "+r.unchanged_membership_groups+" · 旧组拆分 "+r.split_old_groups+" · 新组合并 "+r.merged_new_groups+" · 同组关系新增 "+r.same_group_pairs.new_only+" / 移除 "+r.same_group_pairs.old_only;
+ const table=document.createElement("table"),head=document.createElement("tr");
+ for(const label of ["阈值","V1 近似对","V2 近似对","新增","移除"]){const th=document.createElement("th");th.textContent=label;head.append(th)}table.append(head);
+ for(const row of r.threshold_sweep){const tr=document.createElement("tr");for(const v of [row.threshold.toFixed(3),row.old_near,row.new_near,row.new_only,row.old_only]){const td=document.createElement("td");td.textContent=String(v);tr.append(td)}table.append(tr)}
+ $("nikonMigrationSweep").replaceChildren(table);
+ const root=$("nikonMigrationPairs");root.replaceChildren();
+ for(const row of r.largest_distance_changes){const el=document.createElement("figure"),h=document.createElement("figcaption"),p=document.createElement("p");h.textContent=row.left.name+" × "+row.right.name;p.textContent=row.old_distance.toFixed(5)+" → "+row.new_distance.toFixed(5)+" · |Δ| "+row.absolute_delta.toFixed(5);el.append(h,p,button("选择配方对",()=>{libSelected.clear();libSelected.add(row.left.sha256);libSelected.add(row.right.sha256);renderLibrary()}));root.append(el)}
+ libReport({count:r.count,threshold:r.threshold,mean_absolute_delta:r.mean_absolute_delta,mean_signed_delta:r.mean_signed_delta,near_pairs:r.near_pairs,same_group_pairs:r.same_group_pairs,warning:r.warning});status("迁移计算完成 · 完整交叠及变更记录可导出")
+});
+$("nikonMigrationExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_migration_export",{threshold:styleThreshold()});status(ok?"已另存迁移分析 JSON":"已取消导出")});
 
 controls();

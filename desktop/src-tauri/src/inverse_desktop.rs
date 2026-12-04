@@ -133,3 +133,29 @@ pub async fn export_inverse_profile(state:State<'_,InverseState>,token:String,pa
         core::recipe_editor::write_new(&path,xml.as_bytes())?;Ok(true)
     }).await.map_err(|e|e.to_string())?
 }
+
+#[tauri::command]
+pub async fn native_profile_convert(format:String,confirmed:bool)->core::Result<bool>{
+    if !confirmed{return Err("confirm native profile operation".into());}
+    if !["ptrrgb","original","repack"].contains(&format.as_str()){return Err("unsupported native archive operation".into());}
+    tauri::async_runtime::spawn_blocking(move||{
+        use xmp_core::native_archive::NativeArchive;
+        let path=match rfd::FileDialog::new().add_filter("Native Profile / Archive",&["xmp","ptrrgb"]).pick_file(){Some(p)=>p,None=>return Ok(false)};
+        let bytes=core::catalog::read_local(&path)?;
+        let archive=match path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase().as_str(){
+            "xmp"=>NativeArchive::from_xmp(&bytes)?,"ptrrgb"=>NativeArchive::decode(&bytes)?,_=>return Err("unsupported native file".into())};
+        let (ext,data)=match format.as_str(){
+            "ptrrgb"=>("ptrrgb",archive.encode()?),
+            "original"=>("xmp",archive.source_bytes().to_vec()),
+            "repack"=>{
+                let mut h=Sha256::new();h.update(b"PTR-NATIVE-LOOK01");h.update(archive.source_sha256);
+                let digest=format!("{:x}",h.finalize());
+                ("xmp",archive.repack("Native RGBTable experimental",&digest[..32])?.into_bytes())
+            },
+            _=>unreachable!()
+        };
+        let path=match rfd::FileDialog::new().add_filter(ext,&[ext]).set_file_name(format!("native-{format}.{ext}")).save_file(){Some(p)=>p,None=>return Ok(false)};
+        if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case(ext)){return Err("wrong file extension".into());}
+        core::recipe_editor::write_new(&path,&data)?;Ok(true)
+    }).await.map_err(|e|e.to_string())?
+}

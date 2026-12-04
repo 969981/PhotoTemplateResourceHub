@@ -7,6 +7,36 @@ struct LocalState(Mutex<core::local_store::Store>);
 #[derive(Default)]
 struct PendingXmp(Mutex<Option<core::xmp_import::Pending>>);
 #[derive(Default)]
+struct AdapterState(Mutex<Option<core::template_adapter::Adapter>>);
+#[tauri::command]
+async fn inspect_template_adapter(state:State<'_,AdapterState>)->core::Result<Option<serde_json::Value>>{
+ let result=tauri::async_runtime::spawn_blocking(||{
+  let p=match rfd::FileDialog::new().add_filter("Parametric templates",&["np3","NP3","ncp","NCP","xmp","json"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+  core::template_adapter::Adapter::read(&p).map(Some)
+ }).await.map_err(|e|e.to_string())??;
+ if let Some(a)=result{let report=serde_json::to_value(a.review()).map_err(|e|e.to_string())?;*state.0.lock().map_err(|e|e.to_string())?=Some(a);Ok(Some(report))}else{Ok(None)}
+}
+fn adapter_current(state:&AdapterState,sha:&str,confirmed:bool)->core::Result<core::template_adapter::Adapter>{
+ if !confirmed{return Err("请确认转换损失".into());}
+ let guard=state.0.lock().map_err(|e|e.to_string())?;let a=guard.as_ref().ok_or("no inspected template")?;
+ if a.source_sha256!=sha{return Err("source template changed".into());}Ok(a.clone())
+}
+#[tauri::command]
+async fn preview_template_adapter(state:State<'_,AdapterState>,photo:State<'_,AppState>,sha:String,confirmed:bool,strength:f32,interpolation:String)->core::Result<PreviewResult>{
+ let a=adapter_current(&state,&sha,confirmed)?;let s=photo.current()?;
+ tauri::async_runtime::spawn_blocking(move||{let bytes=a.cube(33)?;let l=core::catalog::parse_local(&bytes,&a.name,"cube")?;
+ core::preview_selected(&s,&Edit{recipe_id:l.info.id.clone(),strength,interpolation},Some(&l))}).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+async fn export_template_adapter(state:State<'_,AdapterState>,sha:String,confirmed:bool,format:String,size:usize)->core::Result<bool>{
+ let a=adapter_current(&state,&sha,confirmed)?;
+ tauri::async_runtime::spawn_blocking(move||{
+  let bytes=a.export_bytes(&format,size)?;
+  let path=match rfd::FileDialog::new().add_filter(&format,&[&format]).set_file_name(format!("converted.{format}")).save_file(){Some(p)=>p,None=>return Ok(false)};
+  core::recipe_editor::write_new(&path,&bytes)?;Ok(true)
+ }).await.map_err(|e|e.to_string())?
+}
+#[derive(Default)]
 struct AuthoredState(Mutex<Option<(core::recipe_editor::Draft,Option<core::recipe_editor::HistoryParent>)>>);
 #[tauri::command]
 fn begin_recipe(state:State<'_,AuthoredState>,source:String)->core::Result<core::recipe_editor::Review>{
@@ -239,8 +269,8 @@ async fn export_edit(state:State<'_,AppState>,edit:Edit)->core::Result<bool>{
   core::save_edit(&s,&edit,&p)?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
-fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
+fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXmp::default()).manage(AdapterState::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

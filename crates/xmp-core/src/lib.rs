@@ -6,6 +6,8 @@ use serde::{Serialize,Deserialize};
 use serde_json::{json,Value};
 pub mod advanced;
 pub mod editor;
+pub mod monochrome;
+pub mod recipe_export;
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MAX:usize=8*1024*1024;
@@ -14,6 +16,7 @@ pub struct Report{
  pub algorithm:&'static str,pub observed:Vec<String>,pub mapped:Vec<String>,
  pub unsupported:Vec<String>,pub rejected:BTreeMap<String,String>,pub metadata:Vec<String>,
  pub parameters:Value,pub advanced:advanced::Advanced,pub adobe_equivalence_validated:bool,
+ #[serde(skip_serializing_if="Option::is_none")] pub monochrome:Option<monochrome::Mixer>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,7 +32,7 @@ impl Report{
   let s:SavedReport=serde_json::from_value(value).map_err(|e|e.to_string())?;
   if s.algorithm!="xmp-display-approx-v3"||s.adobe_equivalence_validated{return Err("unsupported historical XMP algorithm".into());}
   if s.mapped.is_empty()||s.mapped.len()>71||s.mapped.iter().any(|k|!s.observed.contains(k)||s.rejected.contains_key(k)){return Err("invalid historical mapping".into());}
-  let r=Self{algorithm:"xmp-display-approx-v3",observed:s.observed,mapped:s.mapped,unsupported:s.unsupported,rejected:s.rejected,metadata:s.metadata,parameters:s.parameters,advanced:s.advanced,adobe_equivalence_validated:false};
+  let r=Self{algorithm:"xmp-display-approx-v3",observed:s.observed,mapped:s.mapped,unsupported:s.unsupported,rejected:s.rejected,metadata:s.metadata,parameters:s.parameters,advanced:s.advanced,adobe_equivalence_validated:false,monochrome:None};
   r.parameters()?;r.advanced.validate()?;
   let keys: BTreeSet<String>=editor::fields(&r).into_iter().map(|f|f.key).chain(editor::curve_fields(&r).into_iter().map(|f|f.key)).collect();
   if r.mapped.iter().any(|k|!keys.contains(k))||keys.len()!=r.mapped.len(){return Err("unrecognized or duplicate mapped field".into());}
@@ -37,7 +40,12 @@ impl Report{
  }
  pub fn generate_lut(&self,n:usize)->Result<lut_core::Lut,String>{
   self.advanced.validate()?;let base=self.parameters()?.generate(n)?;
-  let data=base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect();
+  let data=if let Some(m)=&self.monochrome{
+   m.validate()?;base.samples().iter().enumerate().map(|(i,v)|{
+    let input=[i%n,(i/n)%n,i/(n*n)].map(|k|k as f64/(n-1)as f64);
+    let rendered=self.advanced.apply(v.map(|x|x as f64));m.apply(input,rendered).map(|x|x as f32)
+   }).collect()
+  }else{base.samples().iter().map(|v|self.advanced.apply(v.map(|x|x as f64)).map(|x|x as f32)).collect()};
   lut_core::Lut::new(n,[0.;3],[1.;3],data)
  }
  pub fn parameters(&self)->Result<Parameters,String>{
@@ -133,14 +141,34 @@ pub fn inspect(xml:&str)->Result<Report,String>{
   }
  }
  advanced.validate()?;
+ let monochrome=if let Some(values)=global.get("ConvertToGrayscale"){
+  let mut flag=None;
+  for raw in values{
+   let value=match raw.trim().to_ascii_lowercase().as_str(){"true"|"1"=>true,"false"|"0"=>false,_=>return Err("invalid grayscale flag".into())};
+   if flag.is_some_and(|f|f!=value){return Err("conflicting grayscale flags".into());}flag=Some(value);
+  }
+  if flag==Some(true){
+   mapped.insert("ConvertToGrayscale".into());let mut m=monochrome::Mixer::default();
+   for &(key,_) in monochrome::COLORS{if let Some(v)=scalar(&global,key,-100.,100.,&mut rejected){m.controls.insert(key.into(),v);mapped.insert(key.into());}}
+   m.validate()?;Some(m)
+  }else{None}
+ }else{None};
  let metadata:Vec<String>=observed.iter().filter(|k|matches!(k.as_str(),"Version"|"ProcessVersion"|"PresetType"|"UUID"|"Name"|"Group"|"Description"|"SortName"|"Cluster"|"HasSettings"|"HasCrop"|"SupportsAmount"|"SupportsColor"|"SupportsMonochrome")).cloned().collect();
  let unsupported=observed.iter().filter(|k|!mapped.contains(*k)&&!rejected.contains_key(*k)&&!metadata.contains(*k)).cloned().collect();
- let report=Report{algorithm:"xmp-display-approx-v3",observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,advanced,adobe_equivalence_validated:false};
+ let report=Report{algorithm:if monochrome.is_some(){"xmp-display-approx-v4-monochrome"}else{"xmp-display-approx-v3"},observed:observed.into_iter().collect(),mapped:mapped.into_iter().collect(),unsupported,rejected,metadata,parameters:p,advanced,adobe_equivalence_validated:false,monochrome};
  report.parameters()?;Ok(report)
 }
 #[cfg(test)]mod tests{
  use super::*;
  fn doc(s:&str)->String{format!(r#"<rdf:RDF xmlns:rdf="{RDF}" xmlns:c="{CRS}"><rdf:Description {s}/></rdf:RDF>"#)}
+ #[test]fn gray_flag_and_mix(){
+  let r=inspect(&doc(r#"c:ConvertToGrayscale="True" c:GrayMixerRed="60""#)).unwrap();assert_eq!(r.algorithm,"xmp-display-approx-v4-monochrome");assert!(r.mapped.contains(&"GrayMixerRed".into()));
+  let l=r.generate_lut(17).unwrap();assert!(l.samples().iter().all(|p|p[0]==p[1]&&p[1]==p[2]));
+  let neutral=inspect(&doc(r#"c:ConvertToGrayscale="True""#)).unwrap().generate_lut(17).unwrap();
+  assert!(l.samples()[16][0]>neutral.samples()[16][0]);assert_eq!(l.samples()[0],neutral.samples()[0]);
+  let color=inspect(&doc(r#"c:ConvertToGrayscale="False" c:Saturation="20""#)).unwrap();assert_eq!(color.algorithm,"xmp-display-approx-v3");assert!(color.monochrome.is_none());
+  assert!(inspect(&doc(r#"c:ConvertToGrayscale="unknown""#)).is_err());
+ }
  #[test]fn global_and_namespace(){
   let r=inspect(&doc(r#"c:Exposure2012="0.5" c:Contrast2012="20" c:Saturation="-30" c:Temperature="6000" c:HueAdjustmentRed="10""#)).unwrap();
   assert_eq!(r.mapped.len(),4);assert_eq!(r.parameters["exposure"],0.5);assert_eq!(r.parameters["contrast"],1.12);assert!(r.unsupported.contains(&"Temperature".into()));assert!(r.parameters().unwrap().generate(17).is_ok());

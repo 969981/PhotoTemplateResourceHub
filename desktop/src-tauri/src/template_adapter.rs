@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 use std::{path::Path,io::Read,fmt::Write};
-pub const VERSION:&str="photo-template-adapter-v1";
+pub const VERSION:&str="photo-template-adapter-v2";
 pub const NIKON_REVISION:&str="a7876cf5c5d6dfaf0199627fcf68ea39a242f01d";
 #[derive(Clone)]
 enum Engine{Xmp(xmp_core::Report),Recipe(recipe_editor::Draft)}
@@ -33,10 +33,11 @@ impl Adapter{
     let classic=info["semantic_status"]!="flexible_color";
     let xml=if classic{container.export_classic_xmp()?}else{container.export_xmp(true)?};
     let p=crate::xmp_import::Pending::from_bytes(name.clone(),xml.as_bytes())?;
-    if p.report.observed.iter().any(|k|k=="ConvertToGrayscale"){return Err("该 Nikon 黑白预设需要尚未实现的黑白转换，拒绝生成彩色 LUT".into());}
+    if p.report.observed.iter().any(|k|k=="ConvertToGrayscale")&&p.report.monochrome.is_none(){return Err("unresolved Nikon grayscale flag".into());}
     if p.report.mapped.is_empty(){return Err("no supported Nikon color mapping".into());}
     losses.extend(["Nikon 原厂 RAW 解码、相机配置及色彩渲染未复现","锐化、清晰度、中间范围锐化不参与三维 LUT","色彩分级负色度可能截断，参数比例为实验映射"].map(str::to_owned));
     if classic{losses.push("经典 Picture Control 仅部分映射".into());}
+    if p.report.monochrome.is_some(){losses.push("黑白采用独立显示RGB混色近似，尼康滤镜及色调未映射".into());}
     if !info["curve"].is_null(){losses.push("原始257项曲线采样为16个 Adobe 曲线控制点，非无损".into());}
     losses.push("生成 XMP 再经项目显示 RGB 近似算法，不是 Adobe 原版渲染".into());
     let detail=json!({"nikon_revision":NIKON_REVISION,"semantic_status":info["semantic_status"],"classic_partial":classic,"nikon_info":info,"xmp_algorithm":p.report.algorithm,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected,"generated_xmp_sha256":p.sha256});
@@ -45,13 +46,15 @@ impl Adapter{
    "xmp"=>{
     let p=crate::xmp_import::Pending::from_bytes(name.clone(),data)?;
     if p.report.mapped.is_empty(){return Err("no supported XMP mapping".into());}
-    if p.report.observed.iter().any(|k|k=="ConvertToGrayscale"){return Err("XMP 灰度处理尚未支持；拒绝转换".into());}
+    if p.report.monochrome.is_some(){losses.push("黑白使用独立显示RGB混色近似，非Adobe原版灰度算法".into());}
     losses.push("仅映射支持的全局色彩参数；未支持和拒绝属性见报告，不复现 Adobe 原版效果".into());
     ("XMP".into(),Engine::Xmp(p.report.clone()),json!({"xmp_algorithm":p.report.algorithm,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected}))
    },
    "json"=>{
     let p=recipe_editor::Portable::decode(data)?;
-    let detail=json!({"algorithm":p.algorithm,"name":p.name,"recipe_sha256":p.recipe_sha256,"parameters":p.draft.parameters});
+    let (xml,audit)=xmp_core::recipe_export::export(&p.draft.parameters,&p.name,&source_sha256[..32])?;
+    losses.push("派生 XMP 为反向参数近似，误差及未映射项见 xmp_export；原生 CUBE 仍按完整配方计算".into());
+    let detail=json!({"algorithm":p.algorithm,"name":p.name,"recipe_sha256":p.recipe_sha256,"parameters":p.draft.parameters,"xmp_export":audit,"generated_xmp_sha256":format!("{:x}",Sha256::digest(xml.as_bytes()))});nikon_xml=Some(xml);
     ("PhotoRecipe JSON".into(),Engine::Recipe(p.draft),detail)
    },
    _=>return Err("unsupported adapter format".into())
@@ -71,7 +74,7 @@ impl Adapter{
   }
  }
  pub fn export_bytes(&self,format:&str,size:usize)->Result<Vec<u8>>{
-  match format{"cube"=>self.cube(size),"xmp"=>self.nikon_xml.as_ref().map(|s|s.as_bytes().to_vec()).ok_or("only Nikon-derived XMP supported".into()),"json"=>serde_json::to_vec_pretty(&self.review()).map_err(err),_=>Err("unknown export format".into())}
+  match format{"cube"=>self.cube(size),"xmp"=>self.nikon_xml.as_ref().map(|s|s.as_bytes().to_vec()).ok_or("no derived XMP available".into()),"json"=>serde_json::to_vec_pretty(&self.review()).map_err(err),_=>Err("unknown export format".into())}
  }
 }
 #[cfg(test)]mod tests{
@@ -113,12 +116,12 @@ impl Adapter{
   }
   let report=json!({"revision":"5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697","count":files.len(),"extensionless":extensionless,"parsed":parsed,"byte_roundtrip":roundtrips,"flexible":flexible,"classic":classic,"converted":converted,"flexible_converted":flex_converted,"classic_converted":classic_converted,"distinct_cube_hashes":unique.len(),"mapped_keys":mapped,"rejections":failures,"unexpected":unexpected,"vendor_equivalence_validated":false});
   fs::create_dir_all(output.parent().unwrap()).unwrap();fs::write(&output,serde_json::to_vec_pretty(&report).unwrap()).unwrap();println!("Nikon adapter corpus: {report}");
-  assert_eq!(files.len(),282);assert_eq!(extensionless,3);assert_eq!(parsed,282);assert_eq!(roundtrips,282);assert_eq!(flexible,264);assert_eq!(classic,18);assert_eq!(flex_converted,264);assert_eq!(unexpected,0);
+  assert_eq!(files.len(),282);assert_eq!(extensionless,3);assert_eq!(parsed,282);assert_eq!(roundtrips,282);assert_eq!(flexible,264);assert_eq!(classic,18);assert_eq!(flex_converted,264);assert_eq!(classic_converted,18);assert_eq!(converted,282);assert_eq!(unexpected,0);
  }
  #[test]fn authored_adapter_and_grayscale_guard(){
   let d=recipe_editor::Draft::new("neutral").unwrap();let p=recipe_editor::Portable::new(&d,"neutral").unwrap();
-  let a=Adapter::from_bytes("recipe.json".into(),"json",&serde_json::to_vec(&p).unwrap()).unwrap();assert_eq!(a.cube(33).unwrap(),d.cube().unwrap());assert!(a.export_bytes("xmp",33).is_err());
+  let a=Adapter::from_bytes("recipe.json".into(),"json",&serde_json::to_vec(&p).unwrap()).unwrap();assert_eq!(a.cube(33).unwrap(),d.cube().unwrap());assert!(a.export_bytes("xmp",33).is_ok());
   let gray=br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Exposure2012="0.4" c:ConvertToGrayscale="True"/></rdf:RDF>"#;
-  assert!(Adapter::from_bytes("gray.xmp".into(),"xmp",gray).is_err());
+  let g=Adapter::from_bytes("gray.xmp".into(),"xmp",gray).unwrap();let c=g.cube(17).unwrap();let l=lut_core::Lut::parse_cube(std::str::from_utf8(&c).unwrap()).unwrap();assert!(l.samples().iter().all(|p|p[0]==p[1]&&p[1]==p[2]));
  }
 }

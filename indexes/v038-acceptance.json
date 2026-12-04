@@ -1,0 +1,24 @@
+{
+  "revision": "ec37d1e6ba1f8f3e3c2b61b044552a9e88eeedfa",
+  "all_four_passed": true,
+  "runs": {
+    "nikon": 47247326847,
+    "desktop": 47247326849,
+    "validate": 47247326873,
+    "inventory": 47257992378
+  },
+  "nikon": {
+    "parsed": 282,
+    "byte_roundtrip": 282,
+    "converted": 277,
+    "flexible_converted": 264,
+    "classic_converted": 13,
+    "unsupported_grayscale": 5,
+    "distinct_cube_hashes": 269,
+    "mapped_keys": 41,
+    "unexpected": 0,
+    "vendor_equivalence_validated": false
+  },
+  "desktop_artifact": 15792899484,
+  "actual_webview_interaction": "not_tested"
+}

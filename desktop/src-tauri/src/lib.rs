@@ -108,6 +108,34 @@ pub fn style_thumbnails(s:&Session,ids:&[String],strength:f32,interpolation:&str
  Ok(out)
 }
 #[derive(Serialize)]
+pub struct ComparisonFrame{pub id:String,pub url:String,pub width:u32,pub height:u32}
+#[derive(Serialize)]
+pub struct ComparisonFailure{pub id:String,pub reason:String}
+#[derive(Serialize)]
+pub struct ComparisonBatch{pub original:ComparisonFrame,pub frames:Vec<ComparisonFrame>,pub failures:Vec<ComparisonFailure>,pub strength:f32,pub interpolation:String}
+/// Render against a single downsampled color-managed source. Both local and
+/// built-in templates use the normal image application path, not synthetic swatches.
+pub fn compare_photos(s:&Session,entries:Vec<(String,Result<Option<Arc<catalog::Local>>>)>,strength:f32,interpolation:&str,edge:u32)->Result<ComparisonBatch>{
+ let limit=match edge{160=>12,640=>6,_=>return Err("unsupported preview size".into())};
+ if entries.is_empty()||entries.len()>limit{return Err("invalid comparison batch size".into());}
+ let mut seen=std::collections::HashSet::new();
+ for (id,_) in &entries{if !seen.insert(id){return Err("duplicate comparison id".into());}}
+ Edit{recipe_id:String::new(),strength,interpolation:interpolation.into()}.options()?;
+ let base=if s.preview.width()>edge||s.preview.height()>edge{s.preview.thumbnail(edge,edge)}else{s.preview.clone()};
+ let original=ComparisonFrame{id:"original".into(),url:encode(&base,&s.icc)?,width:base.width(),height:base.height()};
+ let mut batch=ComparisonBatch{original,frames:vec![],failures:vec![],strength,interpolation:interpolation.into()};
+ for (id,local) in entries{
+  let outcome=(||->Result<ComparisonFrame>{
+   let local=local?;
+   if id.starts_with("local:")&&local.is_none(){return Err("missing local LUT".into());}
+   let im=apply_selected(base.clone(),&Edit{recipe_id:id.clone(),strength,interpolation:interpolation.into()},local.as_deref())?;
+   Ok(ComparisonFrame{id:id.clone(),url:encode(&im,&s.icc)?,width:im.width(),height:im.height()})
+  })();
+  match outcome{Ok(frame)=>batch.frames.push(frame),Err(reason)=>batch.failures.push(ComparisonFailure{id,reason})}
+ }
+ Ok(batch)
+}
+#[derive(Serialize)]
 pub struct PreviewResult{pub url:String,pub histogram:Vec<Vec<u32>>,pub visible_pixels:u32}
 pub fn preview_stats(s:&Session,edit:&Edit)->Result<PreviewResult>{
  preview_selected(s,edit,None)
@@ -183,6 +211,15 @@ mod tests{
   let neutral=style_thumbnails(&s,&ids,0.,"tetrahedral").unwrap();assert_eq!(neutral[0].url,neutral[1].url);
   assert!(style_thumbnails(&s,&vec!["japanese-campus".into();13],0.7,"tetrahedral").is_err());
   assert!(style_thumbnails(&s,&["missing".into()],0.7,"tetrahedral").is_err());
+  let local=Arc::new(catalog::parse_local(&crate::recipe_editor::Draft::new("neutral").unwrap().cube().unwrap(),"neutral","cube").unwrap());
+  let entries=||vec![(local.info.id.clone(),Ok(Some(local.clone()))),("cinematic-noir".into(),Ok(None)),("missing".into(),Ok(None))];
+  let batch=compare_photos(&s,entries(),0.7,"tetrahedral",640).unwrap();assert_eq!(batch.frames.len(),2);assert_eq!(batch.failures.len(),1);
+  assert_eq!((batch.original.width,batch.original.height),(6,4));assert_eq!(batch.frames[0].id,local.info.id);assert_ne!(batch.frames[0].url,batch.frames[1].url);
+  let neutral=compare_photos(&s,entries(),0.,"trilinear",160).unwrap();assert!(neutral.frames.iter().all(|f|f.url==neutral.original.url));
+  assert!(compare_photos(&s,entries(),0.7,"bad",640).is_err());assert!(compare_photos(&s,entries(),0.7,"trilinear",641).is_err());
+  assert!(compare_photos(&s,vec![("cinematic-noir".into(),Ok(None)),("cinematic-noir".into(),Ok(None))],0.7,"trilinear",640).is_err());
+  assert!(compare_photos(&s,(0..7).map(|i|(i.to_string(),Ok(None))).collect(),0.7,"trilinear",640).is_err());
+  assert_eq!(fs::read(&input).unwrap(),original);
   let other=dir.join("other.png");im.save(&other).unwrap();assert!(load_edit(&open(&other,true).unwrap(),&side).is_err());
   fs::remove_dir_all(dir).unwrap();
  }

@@ -201,6 +201,17 @@ async fn import_edit(state:State<'_,AppState>)->core::Result<Option<Edit>>{
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
+async fn render_photo_comparison(state:State<'_,AppState>,local:State<'_,LocalState>,ids:Vec<String>,strength:f32,interpolation:String,edge:u32)->core::Result<core::ComparisonBatch>{
+ let limit=match edge{160=>12,640=>6,_=>return Err("unsupported comparison size".into())};
+ if ids.is_empty()||ids.len()>limit||ids.iter().any(|id|id.len()>128){return Err("invalid comparison request".into());}
+ let s=state.current()?;
+ let entries={
+  let mut store=local.0.lock().map_err(|e|e.to_string())?;
+  ids.into_iter().map(|id|{let selected=if id.starts_with("local:"){store.get(&id).map(Some)}else{Ok(None)};(id,selected)}).collect()
+ };
+ tauri::async_runtime::spawn_blocking(move||core::compare_photos(&s,entries,strength,&interpolation,edge)).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
 async fn render_style_thumbnails(state:State<'_,AppState>,ids:Vec<String>,strength:f32,interpolation:String)->core::Result<Vec<core::StyleThumb>>{
  let s=state.current()?;tauri::async_runtime::spawn_blocking(move||core::style_thumbnails(&s,&ids,strength,&interpolation)).await.map_err(|e|e.to_string())?
 }
@@ -228,4 +239,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

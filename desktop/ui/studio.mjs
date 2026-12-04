@@ -3,11 +3,11 @@ const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={},xmpCurves={},draftRevision=0,authoredDraft=null,authoredChanges={},authoredRevision=0,authoredShape=null;
 const authoredHistory=new EditHistory(50);let authoredTimer,authoredInFlight=false,authoredQueued=false;
-let favorites=new Set();let localCategories=[],manageId=null;let duplicateId=null,duplicateAfter=null;let groupAfter=null;
+let favorites=new Set();let localCategories=[],manageId=null;let duplicateId=null,duplicateAfter=null;let groupAfter=null;let visualIds=[],localThumbPage=0,visualRevision=0;
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localIndex").disabled=busy;$("localGroups").disabled=busy;$("localGroupsMore").disabled=busy||!groupAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId}
+function controls(){for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localIndex").disabled=busy;$("localGroups").disabled=busy;$("localGroupsMore").disabled=busy||!groupAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId;$("visualAdd").disabled=busy||visualIds.length>=6||visualIds.includes(selected);$("visualRender").disabled=busy||!session||!visualIds.length;$("visualClear").disabled=busy||!visualIds.length;$("localThumbs").disabled=busy||!session||!filteredLocal().length;$("localThumbPrev").disabled=busy||!session||localThumbPage===0;$("localThumbNext").disabled=busy||!session||(localThumbPage+1)*12>=filteredLocal().length}
 function filteredRecipes(){const q=$("search").value.trim().toLowerCase();return recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
@@ -23,7 +23,7 @@ async function render(id){
  if(!session||busy)return;
  try{const result=await invoke("render_preview",{edit:edit()});if(id===request){$("after").src=result.url;histogram(result);status("预览已更新 · 原图未修改")}}catch(e){if(id===request)status(String(e))}
 }
-function clearThumbs(){if(pendingXmp)invalidateDraft();if(authoredDraft)invalidateAuthored();++thumbGeneration;thumbPage=0;$("thumbGrid").replaceChildren();$("thumbPrev").disabled=true;$("thumbNext").disabled=true}
+function clearThumbs(){invalidateVisual(true);if(pendingXmp)invalidateDraft();if(authoredDraft)invalidateAuthored();++thumbGeneration;thumbPage=0;$("thumbGrid").replaceChildren();$("thumbPrev").disabled=true;$("thumbNext").disabled=true}
 function schedule(){clearTimeout(timer);const id=++request;$("value").value=$("strength").value+"%";timer=setTimeout(()=>render(id),120)}
 async function exclusive(fn){if(busy)return;busy=true;++request;clearTimeout(timer);if(authoredDraft)invalidateAuthored();controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls();if(session)schedule();queueAuthored()}}
 $("open").onclick=()=>exclusive(async()=>{status("请选择照片…");const result=await invoke("open_photo",{assumeSrgb:$("assume").checked});if(!result){status("已取消导入");return}session=true;clearThumbs();$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("照片已导入")});
@@ -43,15 +43,18 @@ function histogram(result){
 $("openRaw").onclick=()=>exclusive(async()=>{status("选择 RAW 和可信 LibRaw EXE…");const result=await invoke("open_raw_photo",{options:{white_balance:$("wb").value,brightness:Number($("brightness").value),highlight:Number($("highlight").value),quality:3,half_size:$("half").checked}});if(!result){status("取消");return}session=true;clearThumbs();$("before").src=result.preview;$("after").src=result.preview;$("info").textContent=result.name+" · "+result.width+" × "+result.height+" · "+result.source;status("RAW 已导入")});
 $("loadSidecar").onclick=()=>exclusive(async()=>{const e=await invoke("import_edit");if(!e){status("取消");return}selected=e.recipe_id;$("strength").value=e.strength*100;$("interpolation").value=e.interpolation;clearThumbs();list();status("编辑参数已恢复")});
 
-function renderLocal(){
+function filteredLocal(){
  const q=$("localSearch").value.trim().toLowerCase(),cat=$("localCategory").value,archived=$("localArchive").checked;
- $("localCube").replaceChildren();let count=0;
- for(const l of localCubes){const m=l.metadata;if(!m||m.archived!==archived||(cat&&m.category!==cat&&!m.category.startsWith(cat+"."))||!([m.name,l.original_name,m.category,...m.tags].join(" ").toLowerCase().includes(q)))continue;
- count++;const button=document.createElement("button");button.textContent=l.name_zh+" · "+l.size+"³"+(m.archived?" · 已归档":"");button.onclick=()=>{if(busy)return;selected=l.id;list();schedule()};$("localCube").append(button)}
- $("localCount").textContent=count+" / "+localCubes.length+" 项";
+ return localCubes.filter(l=>{const m=l.metadata;return m&&m.archived===archived&&(!cat||m.category===cat||m.category.startsWith(cat+"."))&&[m.name,l.original_name,m.category,...m.tags].join(" ").toLowerCase().includes(q)});
 }
-async function refreshLocal(){localCubes=await invoke("managed_local");renderLocal();list()}
-$("localSearch").oninput=renderLocal;$("localCategory").onchange=renderLocal;$("localArchive").onchange=renderLocal;
+function renderLocal(){
+ const rows=filteredLocal();$("localCube").replaceChildren();
+ for(const l of rows){const button=document.createElement("button");button.textContent=l.name_zh+" · "+l.size+"³"+(l.metadata.archived?" · 已归档":"");button.onclick=()=>{if(busy)return;selected=l.id;list();schedule()};$("localCube").append(button)}
+ $("localCount").textContent=rows.length+" / "+localCubes.length+" 项";
+}
+async function refreshLocal(){localCubes=await invoke("managed_local");invalidateVisual(true);renderLocal();renderVisualSelection();list()}
+function localFilterChanged(){invalidateVisual(true);renderLocal();controls()}
+$("localSearch").oninput=localFilterChanged;$("localCategory").onchange=localFilterChanged;$("localArchive").onchange=localFilterChanged;
 $("localManage").onclick=()=>{if(busy)return;const l=localCubes.find(x=>x.id===selected);if(!l)return;manageId=l.id;const m=l.metadata;$("localMeta").hidden=false;$("localMetaName").value=m.name;$("localMetaCategory").value=m.category;$("localMetaTags").value=m.tags.join("，");$("localMetaArchived").checked=m.archived;controls()};
 $("localMetaCancel").onclick=()=>{if(busy)return;manageId=null;$("localMeta").hidden=true;controls()};
 $("localMetaSave").onclick=()=>exclusive(async()=>{if(!manageId)return;const metadata={name:$("localMetaName").value,category:$("localMetaCategory").value,tags:$("localMetaTags").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean),archived:$("localMetaArchived").checked};await invoke("update_local_metadata",{id:manageId,metadata});manageId=null;$("localMeta").hidden=true;await refreshLocal();status("本地模板信息已保存；归档可恢复")});
@@ -253,7 +256,7 @@ async function compareLocal(reset){
  duplicateAfter=r.next_after;
  const p=document.createElement("p");p.className="small";p.textContent="本页检查 "+r.checked+" 项，候选 "+r.matches.length+" 项，跳过 "+r.skipped.length+" 项。";$("localCompareRows").append(p);
  $("localCompareInfo").textContent="参照："+(localCubes.find(x=>x.id===duplicateId)?.name_zh||duplicateId)+"；"+r.input_points+" 个输入点，双插值 "+r.channel_values+" 个通道值。"+(duplicateAfter?"尚有下一页":"本轮分页结束");
- for(const m of r.matches){const row=document.createElement("button");row.textContent=m.name+" · "+m.format+" "+m.size+"³ · "+(m.classification==="sample_near_identical"?"采样近同":"采样相似")+" · RMSE "+m.rmse.toFixed(6)+" / MAX "+m.max_abs.toFixed(6)+(m.archived?" · 已归档":"");row.onclick=()=>{if(busy)return;selected=m.id;list();schedule()};$("localCompareRows").append(row)}
+ for(const m of r.matches){const row=document.createElement("button");row.textContent=m.name+" · "+m.format+" "+m.size+"³ · "+(m.classification==="sample_near_identical"?"采样近同":"采样相似")+" · RMSE "+m.rmse.toFixed(6)+" / MAX "+m.max_abs.toFixed(6)+(m.archived?" · 已归档":"");row.onclick=()=>{if(busy)return;selected=m.id;list();schedule()};const add=document.createElement("button");add.textContent="加入照片对比";add.onclick=()=>addVisual(m.id);$("localCompareRows").append(row,add)}
  for(const s of r.skipped){const row=document.createElement("p");row.className="small";row.textContent="跳过 "+s.id+"："+s.reason;$("localCompareRows").append(row)}
  controls()
 }
@@ -274,7 +277,44 @@ async function showFingerprintGroups(reset){
  const r=await invoke("local_fingerprint_groups",{after:groupAfter});groupAfter=r.next_after;
  $("localIndexStatus").textContent="已索引 "+r.indexed+"/"+r.total_templates+"；本页 "+r.groups.length+" 个相同量化指纹组"+(groupAfter?"，还有下一页":"");
  for(const group of r.groups){const d=document.createElement("details"),title=document.createElement("summary");title.textContent=group.count+" 项 · "+group.fingerprint.slice(0,12);d.append(title);
- for(const m of group.members){const b=document.createElement("button");b.textContent=m.name+" · "+m.format+" "+m.size+"³"+(m.archived?" · 已归档":"");b.onclick=()=>{if(busy)return;selected=m.id;list();schedule()};d.append(b)}
+ for(const m of group.members){const b=document.createElement("button");b.textContent=m.name+" · "+m.format+" "+m.size+"³"+(m.archived?" · 已归档":"");b.onclick=()=>{if(busy)return;selected=m.id;list();schedule()};const add=document.createElement("button");add.textContent="加入照片对比";add.onclick=()=>addVisual(m.id);d.append(b,add)}
  if(group.count>group.members.length){const p=document.createElement("p");p.textContent="仅展示前 "+group.members.length+" 项";d.append(p)}$("localGroupRows").append(d)}
 }
 $("localGroups").onclick=()=>exclusive(()=>showFingerprintGroups(true));$("localGroupsMore").onclick=()=>exclusive(()=>showFingerprintGroups(false));
+
+function visualName(id){return localCubes.find(x=>x.id===id)?.name_zh||recipes.find(x=>x.id===id)?.name_zh||id}
+function invalidateVisual(resetThumbs=false){
+ ++visualRevision;$("visualGrid").replaceChildren();$("visualStatus").textContent="照片或设置变化，请重新生成对比";
+ if(resetThumbs){localThumbPage=0;$("localThumbGrid").replaceChildren();$("localThumbStatus").textContent=""}
+}
+function renderVisualSelection(){
+ const root=$("visualSelection");root.replaceChildren();
+ for(const id of visualIds){const b=document.createElement("button");b.textContent=visualName(id)+" ×";b.onclick=()=>{if(busy)return;visualIds=visualIds.filter(x=>x!==id);invalidateVisual();renderVisualSelection();controls()};root.append(b)}
+ $("visualCount").textContent=visualIds.length+"/6 款";
+}
+function addVisual(id){if(busy||visualIds.includes(id))return;if(visualIds.length>=6){status("最多同时对比6款");return}visualIds.push(id);invalidateVisual();renderVisualSelection();controls()}
+$("visualAdd").onclick=()=>addVisual(selected);
+$("visualClear").onclick=()=>{if(busy)return;visualIds=[];invalidateVisual();renderVisualSelection();controls()};
+function displayFrame(root,t,original=false,thumb=false){
+ const figure=document.createElement("figure"),img=document.createElement("img"),caption=document.createElement("figcaption");
+ img.src=t.url;img.alt=original?"原图":visualName(t.id);caption.textContent=img.alt;figure.append(img,caption);
+ if(!original){const use=document.createElement("button");use.textContent="应用此模板";use.onclick=()=>{if(busy)return;selected=t.id;list();schedule()};figure.append(use);
+ if(thumb){const add=document.createElement("button");add.textContent="加入对比";add.onclick=()=>addVisual(t.id);figure.append(add)}}
+ root.append(figure);
+}
+async function renderVisual(ids,edge,rootId,statusId){
+ if(!session||!ids.length)return;const rev=visualRevision;
+ const args={ids:ids.slice(),edge,strength:Number($("strength").value)/100,interpolation:$("interpolation").value};
+ $(statusId).textContent="正在生成真实照片预览…";
+ const result=await invoke("render_photo_comparison",args);
+ if(rev!==visualRevision)return;
+ const root=$(rootId);root.replaceChildren();
+ if(edge===640)displayFrame(root,result.original,true);
+ for(const frame of result.frames)displayFrame(root,frame,false,edge===160);
+ for(const failure of result.failures){const p=document.createElement("p");p.textContent=visualName(failure.id)+"："+failure.reason;root.append(p)}
+ $(statusId).textContent="成功 "+result.frames.length+" / "+ids.length+" · 强度 "+Math.round(result.strength*100)+"% · "+result.interpolation+(result.failures.length?" · 部分失败":"");
+}
+$("visualRender").onclick=()=>exclusive(()=>renderVisual(visualIds,640,"visualGrid","visualStatus"));
+function localThumbs(page){return exclusive(async()=>{const rows=filteredLocal();localThumbPage=Math.max(0,Math.min(page,Math.ceil(rows.length/12)-1));const ids=rows.slice(localThumbPage*12,localThumbPage*12+12).map(x=>x.id);await renderVisual(ids,160,"localThumbGrid","localThumbStatus")})}
+$("localThumbs").onclick=()=>localThumbs(0);$("localThumbPrev").onclick=()=>localThumbs(localThumbPage-1);$("localThumbNext").onclick=()=>localThumbs(localThumbPage+1);
+renderVisualSelection();controls();

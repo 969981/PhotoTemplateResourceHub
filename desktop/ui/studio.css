@@ -20,3 +20,5 @@
 #localMeta{border:1px solid #50564e;padding:8px;margin:6px 0}#localMeta[hidden]{display:none}#localMeta input:not([type=checkbox]),#localMeta select,#localSearch,#localCategory{width:100%;min-width:0}#localBackupStatus{overflow-wrap:anywhere}#localManage,#localBackup{width:100%;margin:4px 0}
 
 #localCompare,#localCompareMore,#localCompareRows button{width:100%;margin:3px 0;overflow-wrap:anywhere}#localCompareInfo,#localCompareRows{overflow-wrap:anywhere}
+
+#visualCompare{grid-column:2/-1;min-width:0;padding:12px;border-top:1px solid #50564e}#visualSelection{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#visualGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}#localThumbGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#visualGrid figure,#localThumbGrid figure{margin:0;min-width:0}#visualGrid img,#localThumbGrid img{display:block;width:100%;height:auto;object-fit:contain}#visualGrid figcaption,#localThumbGrid figcaption{font-size:12px;overflow-wrap:anywhere;margin:4px 0}#localThumbGrid button{width:100%;font-size:11px}#visualCompare button{margin:3px}

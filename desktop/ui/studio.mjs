@@ -528,7 +528,7 @@ $("inverseAssetSave").onclick=()=>inverseRun(async()=>{
  $("inverseStatus").textContent=ok?"原始 Profile 与编辑版本已关联保存":"取消保存";
 });
 
-function assetControls(){for(const id of ["assetImport","assetSearch"])$(id).disabled=busy;$("assetMore").disabled=busy||!assetAfter;}
+function assetControls(){$("assetMerge").disabled=busy||!$("assetMergeConsent").checked;for(const id of ["assetImport","assetSearch","assetBackup"])$(id).disabled=busy;$("assetMore").disabled=busy||!assetAfter;}
 async function assetList(more=false){
  if(!more){assetFilter={kind:$("assetKind").value,query:$("assetQuery").value.trim()};assetAfter=null;$("assetRows").replaceChildren();}
  if(!assetFilter)return;
@@ -550,4 +550,13 @@ $("assetImport").onclick=()=>exclusive(async()=>{
  const r=await invoke("import_assets");if(r.cancelled)return;
  await assetList();$("assetStatus").textContent="导入 "+r.accepted.length+" · 新增 "+r.accepted.filter(x=>x.inserted).length+" · 失败 "+r.failed.length;
  for(const f of r.failed){const p=document.createElement("p");p.textContent=f.name+"："+f.error;$("assetRows").prepend(p)}
+});
+
+$("assetMergeConsent").onchange=assetControls;
+$("assetBackup").onclick=()=>exclusive(async()=>{
+ const r=await invoke("backup_assets");if(r)$("assetBackupReport").textContent=JSON.stringify(r,null,2);
+});
+$("assetMerge").onclick=()=>exclusive(async()=>{
+ const r=await invoke("merge_assets",{confirmed:$("assetMergeConsent").checked});
+ if(r){$("assetMergeConsent").checked=false;$("assetBackupReport").textContent=JSON.stringify(r,null,2);await assetList();}
 });

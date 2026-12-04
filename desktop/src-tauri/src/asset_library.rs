@@ -27,10 +27,10 @@ fn inspect(kind:&str,b:&[u8])->Result<Checked>{
  if b.is_empty()||b.len()>MAX{return Err("asset exceeds size limit or empty".into());}
  let mut children=Vec::new();
  let (k,m)=match kind{
-  "np3"|"ncp"=>{
+  "np3"|"ncp"|""=>{
    if b.len()>2_000_000{return Err("Nikon asset too large".into());}
    let n=nikon_core::Container::parse(b)?;let j=n.recipe_json()?;
-   let expected=if kind=="np3"{"NP3"}else{"NCP"};
+   let expected=match kind{"np3"=>"NP3","ncp"=>"NCP",_=>match j["format"].as_str(){Some("NP3")=>"NP3",Some("NCP")=>"NCP",_=>return Err("unknown extensionless Nikon container".into())}};
    if j["format"].as_str()!=Some(expected){return Err("Nikon extension mismatch".into());}
    (expected,json!({"semantic_status":j["semantic_status"],"native_format":expected}))
   },
@@ -142,6 +142,33 @@ impl Library{
   let bad=x.replace("c:RequiresRGBTables=\"False\"","c:RGBTable=\"invalid\"");
   assert!(db.import_bytes("bad.xmp","xmp",bad.as_bytes()).is_err());
   assert_eq!(db.list("","","",10).unwrap().total,1);
+ }
+ #[test]
+ #[ignore="requires pinned Nikon-Recipes checkout"]
+ fn pinned_nikon_asset_corpus(){
+  use std::{fs,path::PathBuf,collections::{BTreeSet,BTreeMap}};
+  let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());
+  let output=PathBuf::from(std::env::var("NIKON_ASSET_AUDIT").unwrap());
+  let mut stack=vec![root];let mut paths=Vec::new();
+  while let Some(dir)=stack.pop(){for e in fs::read_dir(dir).unwrap(){let e=e.unwrap();let t=e.file_type().unwrap();let p=e.path();if t.is_symlink(){continue;}if t.is_dir(){if e.file_name()!=".git"{stack.push(p);}continue;}if !t.is_file(){continue;}
+   let ext=p.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
+   if ["np3","ncp"].contains(&ext.as_str())||(ext.is_empty()&&fs::read(&p).is_ok_and(|b|b.starts_with(b"NCP\0"))){paths.push(p);}
+  }}
+  paths.sort();assert_eq!(paths.len(),282);
+  let mut db=Library::open(Path::new(":memory:")).unwrap();let mut ids=BTreeSet::new();let mut kinds=BTreeMap::<String,usize>::new();let mut extensionless=0;
+  for p in &paths{
+   let ext=p.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();if ext.is_empty(){extensionless+=1;}
+   let b=fs::read(p).unwrap();let a=db.import_file(p).unwrap();assert_eq!(db.read(&a.id).unwrap().2,b);
+   assert!(!db.import_file(p).unwrap().inserted);ids.insert(a.id);*kinds.entry(a.kind).or_default()+=1;
+  }
+  assert_eq!(extensionless,3);assert_eq!(db.list("","","",100).unwrap().total,ids.len());
+  fs::create_dir_all(output.parent().unwrap()).unwrap();let snapshot=output.with_extension("sqlite");let _=fs::remove_file(&snapshot);
+  let s=db.backup(&snapshot).unwrap();let mut dst=Library::open(Path::new(":memory:")).unwrap();let m=dst.merge(&snapshot).unwrap();
+  assert_eq!(m.new_assets,ids.len());assert_eq!(dst.merge(&snapshot).unwrap().new_assets,0);
+  for id in &ids{assert_eq!(db.read(id).unwrap(),dst.read(id).unwrap());}
+  fs::remove_file(&snapshot).unwrap();
+  let report=json!({"revision":"5b5b2d6d5fc55a5b9b039ebcb1dbaecbad468697","files":paths.len(),"extensionless":extensionless,"unique_assets":ids.len(),"formats":kinds,"source_roundtrips":paths.len(),"duplicate_reimports":paths.len(),"backup":s,"merge":m});
+  println!("Nikon asset corpus: {report}");fs::write(output,serde_json::to_vec_pretty(&report).unwrap()).unwrap();
  }
  #[test]fn linked_asset_children_and_no_duplicate_rows(){
   let mut db=Library::open(Path::new(":memory:")).unwrap();

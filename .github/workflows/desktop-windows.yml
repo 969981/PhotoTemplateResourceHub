@@ -22,6 +22,26 @@ jobs:
       - run: python desktop/make_icon.py
       - run: node --check desktop/ui/studio.mjs
       - run: node --check desktop/ui/nikon-editor.mjs
+      - name: Verify Nikon frontend bindings
+        shell: bash
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html=Path('desktop/ui/index.html').read_text(encoding='utf-8')
+          js=Path('desktop/ui/nikon-editor.mjs').read_text(encoding='utf-8')
+          rust=Path('desktop/src-tauri/src/main.rs').read_text(encoding='utf-8')
+          ids=re.findall(r'\bid="([^"]+)"',html)
+          assert len(ids)==len(set(ids)), "Duplicate HTML IDs"
+          used=set(re.findall(r'\$\("([^"]+)"\)',js))
+          missing=used-set(ids)
+          assert not missing, f"Missing frontend IDs: {missing}"
+          commands=set(re.findall(r'invoke\("([^"]+)"',js))
+          registered=rust.split('tauri::generate_handler![')[-1].split(']')[0]
+          missing=commands-set(re.findall(r'\b\w+\b',registered))
+          assert not missing, f"Unregistered commands: {missing}"
+          print(f"Nikon frontend bindings: {len(used)} IDs, {len(commands)} commands")
+          PY
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
       - uses: actions/checkout@v4
         with:

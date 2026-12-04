@@ -31,3 +31,18 @@ pub async fn export_asset(state:State<'_,AssetState>,id:String)->core::Result<bo
   core::recipe_editor::write_new(&path,&bytes)?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
+
+#[tauri::command]
+pub async fn backup_assets(state:State<'_,AssetState>)->core::Result<Option<core::asset_library::Snapshot>>{
+ let path=tauri::async_runtime::spawn_blocking(||rfd::FileDialog::new().add_filter("Asset database",&["sqlite"]).set_file_name("asset-library-backup.sqlite").save_file()).await.map_err(|e|e.to_string())?;
+ let Some(path)=path else{return Ok(None)};
+ if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("sqlite")){return Err("wrong file extension".into());}
+ let db=state.0.lock().map_err(|e|e.to_string())?;db.backup(&path).map(Some)
+}
+#[tauri::command]
+pub async fn merge_assets(state:State<'_,AssetState>,confirmed:bool)->core::Result<Option<core::asset_library::Merge>>{
+ if !confirmed{return Err("confirm non-destructive asset merge".into());}
+ let path=tauri::async_runtime::spawn_blocking(||rfd::FileDialog::new().add_filter("Asset database",&["sqlite"]).pick_file()).await.map_err(|e|e.to_string())?;
+ let Some(path)=path else{return Ok(None)};
+ let mut db=state.0.lock().map_err(|e|e.to_string())?;db.merge(&path).map(Some)
+}

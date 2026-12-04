@@ -20,6 +20,14 @@ pub const DIRECT_CURVE:&str="nikon-stored-curve-hybrid-v1";
 /// Only the master curve bypasses the intermediate 16-point XMP sampling.
 pub fn prepare_mode(name:&str,bytes:&[u8],size:usize,mode:&str)->Result<(Vec<u8>,Value)>{
  if mode=="xmp"{return prepare_size(name,bytes,size);}
+ if mode=="direct_color"{
+  let info=Container::parse(bytes)?.recipe_json()?;
+  if info["semantic_status"]=="flexible_color"{
+   let(cube,mut report)=crate::nikon_direct::prepare(bytes,size)?;report["direct_color_applied"]=json!(true);return Ok((cube,report));
+  }
+  let(cube,mut report)=prepare_mode(name,bytes,size,"stored_curve")?;
+  report["requested_algorithm"]=json!(crate::nikon_direct::ALGORITHM);report["direct_color_applied"]=json!(false);report["direct_color_reason"]=json!("classic mode: fallback to stored curve hybrid");return Ok((cube,report));
+ }
  if mode!="stored_curve"{return Err("unknown Nikon render mode".into());}
  let (baseline,mut report)=prepare_size(name,bytes,size)?;
  let c=Container::parse(bytes)?;let info=c.recipe_json()?;
@@ -63,7 +71,7 @@ pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>
  batch_mode(s,items,strength,"xmp")
 }
 pub fn batch_mode(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32,mode:&str)->Result<Value>{
- if mode!="xmp"&&mode!="stored_curve"{return Err("unknown Nikon render mode".into());}
+ if mode!="xmp"&&mode!="stored_curve"&&mode!="direct_color"{return Err("unknown Nikon render mode".into());}
  if items.is_empty()||items.len()>4||!strength.is_finite()||!(0. ..=1.).contains(&strength){return Err("请选择1–4个预设，强度须为0–100%".into());}
  let before=crate::opened(s)?;
  let results:Vec<_>=items.into_iter().map(|(name,bytes)|match render_mode(s,&name,&bytes,strength,mode){Ok(v)=>v,Err(e)=>json!({"name":name,"error":e})}).collect();

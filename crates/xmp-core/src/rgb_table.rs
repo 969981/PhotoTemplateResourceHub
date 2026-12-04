@@ -35,23 +35,34 @@ fn u32_at(b:&[u8],i:usize)->u32{u32::from_le_bytes(b[i..i+4].try_into().unwrap()
 fn ramp(i:usize,n:usize)->u16{((i*65535+n/2)/(n-1))as u16}
 fn check(l:&Lut)->Result<(),String>{
  if !(2..=32).contains(&l.size())||l.domain()!=([0.;3],[1.;3])||l.samples().iter().flatten().any(|v|!(0. ..=1.).contains(v)){
-  return Err("RGBTable requires 2..32 unit-domain bounded sRGB LUT".into());
+  return Err("RGBTable requires 2..32 unit-domain bounded RGB LUT".into());
  }Ok(())
 }
 pub fn encode(l:&Lut)->Result<(String,String),String>{
- check(l)?;let n=l.size();let mut raw=Vec::with_capacity(44+6*n.pow(3));
+ let meta=TableMetadata{dimensions:3,divisions:l.size(),primaries:0,gamma:1,gamut:0,min_amount:0.,max_amount:2.,flags:None,table_md5:String::new()};
+ encode_native(l,&meta)
+}
+/// Serialize native samples without transforming or clipping their color space.
+pub fn encode_native(l:&Lut,meta:&TableMetadata)->Result<(String,String),String>{
+ check(l)?;let n=l.size();
+ if meta.dimensions!=3||meta.divisions!=n||meta.primaries>4||meta.gamma>4||meta.gamut>1||
+ !meta.min_amount.is_finite()||!meta.max_amount.is_finite()||!(0. ..=1.).contains(&meta.min_amount)||meta.max_amount<1.{
+  return Err("invalid native table metadata".into());
+ }
+ let mut raw=Vec::with_capacity(48+6*n.pow(3));
  for x in [1u32,1,3,n as u32]{raw.extend(x.to_le_bytes());}
  for r in 0..n{for g in 0..n{for b in 0..n{
   let q=l.samples()[r+n*g+n*n*b];
   for (j,i) in [r,g,b].into_iter().enumerate(){let value=(q[j]as f64*65535.).round()as u16;raw.extend(value.wrapping_sub(ramp(i,n)).to_le_bytes());}
  }}}
- for x in [0u32,1,0]{raw.extend(x.to_le_bytes());}
- raw.extend(0f64.to_le_bytes());raw.extend(2f64.to_le_bytes());
+ for x in [meta.primaries,meta.gamma,meta.gamut]{raw.extend(x.to_le_bytes());}
+ raw.extend(meta.min_amount.to_le_bytes());raw.extend(meta.max_amount.to_le_bytes());
+ if let Some(flags)=meta.flags{raw.extend(flags.to_le_bytes());}
  let mut z=ZlibEncoder::new(Vec::new(),Compression::default());z.write_all(&raw).map_err(|e|e.to_string())?;
  let mut packed=(raw.len()as u32).to_le_bytes().to_vec();packed.extend(z.finish().map_err(|e|e.to_string())?);
  Ok((id(&raw),encode85(&packed)))
 }
-#[derive(Debug,Clone,serde::Serialize)]
+#[derive(Debug,Clone,PartialEq,serde::Serialize,serde::Deserialize)]
 pub struct TableMetadata{
  pub dimensions:u32,pub divisions:usize,pub primaries:u32,pub gamma:u32,pub gamut:u32,
  pub min_amount:f64,pub max_amount:f64,pub flags:Option<u32>,pub table_md5:String,
@@ -93,8 +104,16 @@ const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 fn escape(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;")}
 pub fn profile(l:&Lut,name:&str,uuid:&str)->Result<String,String>{
+ profile_xml(encode(l)?,name,uuid)
+}
+/// New experimental Look containing only the native table, not other source XMP settings.
+pub fn profile_native(l:&Lut,meta:&TableMetadata,name:&str,uuid:&str)->Result<String,String>{
+ if meta.gamut!=0||meta.flags.unwrap_or(0)!=0{return Err("unsupported Look semantics for native profile export".into());}
+ profile_xml(encode_native(l,meta)?,name,uuid)
+}
+fn profile_xml(encoded:(String,String),name:&str,uuid:&str)->Result<String,String>{
  if name.is_empty()||name.chars().count()>80||name.chars().any(char::is_control)||uuid.len()!=32||!uuid.bytes().all(|b|b.is_ascii_hexdigit()){return Err("invalid profile metadata".into());}
- let (id,table)=encode(l)?;let id=id.to_uppercase();
+ let (id,table)=encoded;let id=id.to_uppercase();
  Ok(format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="{RDF}"><rdf:Description rdf:about="" xmlns:crs="{CRS}" crs:PresetType="Look" crs:UUID="{}" crs:Version="14.3" crs:ProcessVersion="11.0" crs:HasSettings="True" crs:SupportsAmount="True" crs:RequiresRGBTables="False" crs:RGBTable="{id}" crs:Table_{id}="{table}"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></crs:Name><crs:Group><rdf:Alt><rdf:li xml:lang="x-default">PhotoTemplate Experimental</rdf:li></rdf:Alt></crs:Group></rdf:Description></rdf:RDF></x:xmpmeta>"#,uuid.to_uppercase(),escape(name)))
 }
 /// Extract only the referenced table, not other Adobe adjustments.
@@ -122,6 +141,16 @@ pub fn extract(xml:&str)->Result<Lut,String>{
   let l=decode("5f212dc5150bf0db8d1cf5f7b4b4d001","71000OcImwBRLy1{X$/w9'=(bLC9YE^|f00Aze88").unwrap();
   for (i,q) in l.samples().iter().enumerate(){assert_eq!(*q,[(i%2)as f32,((i/2)%2)as f32,(i/4)as f32]);}
   assert_eq!(encode(&l).unwrap().0,"5f212dc5150bf0db8d1cf5f7b4b4d001");
+ }
+ #[test]fn native_metadata_roundtrip(){
+  let l=Lut::new(2,[0.;3],[1.;3],(0..8).map(|i|[i as f32/7.,0.25,0.75]).collect()).unwrap();
+  for p in 0..5{for g in 0..5{
+   let m=TableMetadata{dimensions:3,divisions:2,primaries:p,gamma:g,gamut:0,min_amount:0.25,max_amount:1.75,flags:Some(0),table_md5:String::new()};
+   let (id,t)=encode_native(&l,&m).unwrap();let (q,mut got)=decode_native(&id,&t).unwrap();
+   assert_eq!(encode_native(&q,&got).unwrap().0,id);got.table_md5.clear();assert_eq!(got,m);
+   let x=profile_native(&q,&got,"native",&"a".repeat(32)).unwrap();
+   assert_eq!(extract_native(&x).unwrap().1.table_md5,id);
+  }}
  }
  #[test]fn asymmetric_order_and_quantization(){
   let l=Lut::new(2,[0.;3],[1.;3],(0..8).map(|i|[i as f32/7.,(7-i)as f32/7.,0.23]).collect()).unwrap();

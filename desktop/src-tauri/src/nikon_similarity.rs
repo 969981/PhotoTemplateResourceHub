@@ -32,7 +32,7 @@ pub fn valid_version(v:&[f32],version:&str)->bool{
 /// Fixed neutral, opaque spatial target. Three horizontal bands have
 /// different stripe periods. Probe actual pixel changes on both sides of
 /// boundaries, independent of global color, not the raw slider numbers.
-fn spatial_response(bytes:&[u8])->Result<Vec<f32>>{
+pub(crate) fn spatial_response(bytes:&[u8])->Result<Vec<f32>>{
  use image::{DynamicImage,ImageBuffer,Rgb};
  let(p,_)=nikon_preview::spatial_parameters(bytes)?;
  let src=ImageBuffer::from_fn(512,384,|x,y|{

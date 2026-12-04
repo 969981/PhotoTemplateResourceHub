@@ -118,6 +118,13 @@ impl Store{
   sim::migration(&old,&new)
  }
 
+ pub fn classic_evidence(&self)->Result<Value>{
+  let mut stmt=self.conn.prepare("SELECT sha256 FROM nikon_presets WHERE status IN ('classic_np3_candidate','legacy_ncp_candidate') ORDER BY sha256 LIMIT 501").map_err(err)?;
+  let ids=stmt.query_map([],|r|r.get::<_,String>(0)).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
+  if ids.len()>500{return Err("经典证据审计最多500项".into());}
+  let items=ids.iter().map(|id|self.get(id)).collect::<Result<Vec<_>>>()?;
+  crate::nikon_calibration::classic_evidence(&items)
+ }
  pub fn zero_distance_audit(&self)->Result<Value>{
   let analysis=self.style_analysis(0.)?;self.audit_zero_pairs(&analysis)
  }
@@ -262,6 +269,9 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  assert_eq!(r["comparable_pairs"],pairs);assert_eq!(r["cross_mode_pairs"],cross);
  let mut members=BTreeSet::new();for group in r["clusters"].as_array().unwrap(){assert!(group["diameter"].as_f64().unwrap()<=0.03);for id in group["members"].as_array().unwrap(){assert!(members.insert(id.as_str().unwrap()));}}assert_eq!(members.len(),282);
  let again=s.style_analysis(0.03).unwrap();assert_eq!(again["cache_hits"],282);assert_eq!(again["matrix"],r["matrix"]);assert_eq!(again["clusters"],r["clusters"]);assert_eq!(r["suggestions"].as_array().unwrap().len(),0);
+ let evidence=s.classic_evidence().unwrap();assert_eq!(evidence["classic_count"],18);assert_eq!(evidence["unknown_base_count"],10);
+ for row in evidence["rows"].as_array().unwrap(){println!("Nikon base evidence: {}",json!({"name":row["name"],"base_code":row["base_code"],"base_name":row["base_name"],"filter":row["filter"],"toning":row["toning"],"toning_strength":row["toning_strength"],"unknown_base_with_filter":row["unknown_base_with_filter"]}));}
+ println!("Nikon base evidence corpus: {}",json!({"classic_count":evidence["classic_count"],"base_histogram":evidence["base_histogram"],"unknown_base_count":evidence["unknown_base_count"],"unknown_base_with_filter_count":evidence["unknown_base_with_filter_count"]}));
  println!("Nikon style corpus: 282 entries comparable_pairs={pairs} cross_mode_pairs={cross} zero_pairs={} near_pairs={} clusters={} cache_hits=282",r["zero_distance_pairs"],r["near_pairs"],r["clusters"].as_array().unwrap().len());
  let audit=s.audit_zero_pairs(&r).unwrap();assert_eq!(audit["zero_pairs"],12);assert_eq!(audit["rows"].as_array().unwrap().len(),12);
  for row in audit["rows"].as_array().unwrap(){assert_eq!(row["detail"]["byte_identical"],false);

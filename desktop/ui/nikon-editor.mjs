@@ -199,7 +199,7 @@ function clearStyleMap(){
  styleSnapshot=null;heatOrder=[];projectionHits=[];
  $("nikonStyleMap").hidden=true;
  $("nikonStyleSummary").textContent="";
- $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();$("nikonCalibrationResult").textContent="";
 }
 function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
 function drawHeat(){
@@ -296,4 +296,7 @@ $("nikonMigrationRun").onclick=()=>run(async()=>{
 });
 $("nikonMigrationExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_migration_export",{threshold:styleThreshold()});status(ok?"已另存迁移分析 JSON":"已取消导出")});
 
+
+$("nikonResponseAudit").onclick=()=>run(async()=>{const r=await invoke("nikon_response_audit");$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("实验参数响应 "+r.responsive_fields+"/"+r.fields+" · 非相机误差")});
+$("nikonBaseEvidence").onclick=()=>run(async()=>{const r=await invoke("nikon_base_evidence");$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("经典证据 "+r.classic_count+" 项 · 未知基础 "+r.unknown_base_count)});
 controls();

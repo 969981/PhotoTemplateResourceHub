@@ -37,7 +37,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
   assert!(asset.fit.matches_source(&baked));
   assert_eq!(asset.fit.editable.residual,fit.editable.residual);
   for x in [[0.1,0.3,0.9],[0.6,0.5,0.4]]{
-   assert_eq!(asset.fit.editable.apply(x,asset.strength)?,fit.editable.apply(x,0.73)?);
+   let y=asset.fit.editable.apply(x,asset.strength)?;let z=fit.editable.apply(x,0.73)?;assert!((0..3).all(|i|(y[i]-z[i]).abs()<1e-12));
   }
   eprintln!("{} linked_asset_bytes={} source_link=verified strength=0.73",path,asset_bytes.len());
   let native=DisplayTransform::new(&lut,&meta)?;

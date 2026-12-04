@@ -147,8 +147,8 @@ impl Store{
   let metadata=|name:&str|LocalMetadata{name:name.into(),category:"".into(),tags:vec!["人像".into()],archived:false};
   src.set_metadata(&a.id,metadata("backup name")).unwrap();dst.set_metadata(&a.id,metadata("current name")).unwrap();
   src.set_metadata(&b.id,metadata("new name")).unwrap();
-  src.batch_update(&[a.id.clone(),b.id.clone()],super::BatchPatch{favorite:Some(true),..Default::default()}).unwrap();
-  dst.batch_update(&[a.id.clone()],super::BatchPatch{favorite:Some(false),..Default::default()}).unwrap();src.backup(&path).unwrap();
+  src.batch_update(&[a.id.clone(),b.id.clone()],crate::local_store::BatchPatch{favorite:Some(true),..Default::default()}).unwrap();
+  dst.batch_update(&[a.id.clone()],crate::local_store::BatchPatch{favorite:Some(false),..Default::default()}).unwrap();src.backup(&path).unwrap();
   let r=dst.merge_backup(&path).unwrap();assert_eq!((r.new_templates,r.reused_templates),(1,1));assert_eq!((r.new_metadata,r.retained_metadata),(1,1));assert_eq!((r.new_favorites,r.retained_favorites),(1,1));assert!(!dst.managed().unwrap().iter().find(|x|x.id==a.id).unwrap().favorite);assert!(dst.managed().unwrap().iter().find(|x|x.id==b.id).unwrap().favorite);
   assert_eq!(dst.managed().unwrap().iter().find(|x|x.id==a.id).unwrap().metadata.name,"current name");
   let again=dst.merge_backup(&path).unwrap();assert_eq!(again.new_templates,0);assert_eq!(again.new_provenance,0);

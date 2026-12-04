@@ -407,3 +407,13 @@ $("batchExport").onclick=()=>exclusive(async()=>{
  for(const item of r.entries.filter(e=>e.status!=="written")){const p=document.createElement("p");p.textContent=item.source_name+" → "+item.target+"："+item.status;$("nikonBatchRows").append(p)}
  controls()
 });
+
+let dictionaryRows=[];
+function renderDictionary(){
+ const q=$("paramSearch").value.trim().toLowerCase(),fmt=$("paramFormat").value,root=$("paramRows");root.replaceChildren();
+ const rows=dictionaryRows.filter(r=>(!fmt||r.format===fmt)&&[r.key,r.name_zh,r.name_en,r.concept,r.group].join(" ").toLowerCase().includes(q));
+ $("paramCount").textContent=rows.length+" / "+dictionaryRows.length+" 个格式字段（概念关联非算法等价）";
+ for(const r of rows){const d=document.createElement("details"),t=document.createElement("summary"),p=document.createElement("p");t.textContent=r.name_zh+" · "+r.format+" · "+r.key;p.textContent=r.name_en+" | "+r.group+" | "+r.unit+" | "+(r.min===null?"结构化":r.min+" ~ "+r.max)+" | "+r.status+" | "+r.concept+" | "+r.notes;d.append(t,p);root.append(d)}
+}
+$("paramSearch").oninput=renderDictionary;$("paramFormat").onchange=renderDictionary;
+$("paramLoad").onclick=()=>exclusive(async()=>{const r=await invoke("parameter_dictionary");dictionaryRows=r.entries;renderDictionary()});

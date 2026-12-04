@@ -1,0 +1,20 @@
+{
+  "revision": "2147b09fe70916f18814084a80b68cd7cb49df9e",
+  "runs": {
+    "desktop": 47275834618,
+    "nikon": 47275834550,
+    "validate": 47275834563,
+    "cli": 47275834585,
+    "parity": 47275834574
+  },
+  "all_passed": true,
+  "desktop_tests": 26,
+  "desktop_artifact": 15813322874,
+  "nikon": {
+    "parsed": 282,
+    "converted": 282,
+    "native_restored": 282,
+    "distinct_cube_hashes": 273
+  },
+  "actual_webview_interaction": "not_tested"
+}

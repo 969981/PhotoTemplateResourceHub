@@ -24,9 +24,13 @@ jobs:
         env:
           NIKON_CORPUS: ${{ github.workspace }}/build/nikon-corpus
           NIKON_NATIVE_AUDIT: ${{ github.workspace }}/build/nikon-native-audit/summary.json
+      - run: cargo test --release -p nikon-core pinned_curve_candidates -- --ignored --nocapture
+        env:
+          NIKON_CORPUS: ${{ github.workspace }}/build/nikon-corpus
+          NIKON_CURVE_AUDIT: ${{ github.workspace }}/build/nikon-native-audit/curves.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: nikon-native-mutation-aggregate
-          path: build/nikon-native-audit/summary.json
+          path: build/nikon-native-audit/*.json
           if-no-files-found: warn

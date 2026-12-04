@@ -4,6 +4,7 @@ pub mod curve;
 pub mod json_recipe;
 pub mod xmp;
 #[cfg(test)] mod corpus_audit;
+#[cfg(test)] mod curve_research;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

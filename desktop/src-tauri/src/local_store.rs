@@ -12,6 +12,9 @@ pub struct ManagedLocal{pub id:String,pub name_zh:String,pub size:usize,pub form
 #[derive(Serialize)]
 pub struct BackupReport{pub templates:usize,pub payload_bytes:u64,pub backup_bytes:u64,pub sha256:String,pub archived:usize}
 pub struct Store{db:Connection,active:Option<Arc<Local>>}
+#[path="library_merge.rs"]
+mod library_merge;
+pub use library_merge::MergeReport;
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;
@@ -37,14 +40,18 @@ impl Store{
   for row in rows{let (id,original_name,size,format,name,category,tags,archived)=row.map_err(err)?;let tags=serde_json::from_str(&tags).map_err(err)?;out.push(ManagedLocal{id,name_zh:format!("本地 · {name}"),size,format,original_name,metadata:LocalMetadata{name,category,tags,archived}});}
   Ok(out)
  }
- pub fn set_metadata(&mut self,id:&str,m:LocalMetadata)->Result<()>{
+ fn normalize_metadata(m:LocalMetadata)->Result<LocalMetadata>{
   let name=crate::recipe_editor::validate_name(&m.name)?;
   let category=m.category.trim().to_string();
   if !category.is_empty()&&!catalog::categories()?.iter().any(|c|c.id==category){return Err("unknown category".into());}
   if m.tags.len()>16{return Err("最多16个标签".into());}
   let mut tags=Vec::<String>::new();
   for tag in m.tags{let t=tag.trim().to_string();if t.is_empty()||t.chars().count()>32||t.chars().any(char::is_control){return Err("标签须为1–32个非控制字符".into());}if !tags.iter().any(|x|x.to_lowercase()==t.to_lowercase()){tags.push(t);}}
-  self.db.execute("INSERT INTO local_metadata VALUES(?1,?2,?3,?4,?5) ON CONFLICT(local_id) DO UPDATE SET display_name=excluded.display_name,category=excluded.category,tags_json=excluded.tags_json,archived=excluded.archived",params![id,name,category,serde_json::to_string(&tags).map_err(err)?,m.archived]).map_err(err)?;
+  Ok(LocalMetadata{name,category,tags,archived:m.archived})
+ }
+ pub fn set_metadata(&mut self,id:&str,m:LocalMetadata)->Result<()>{
+  let m=Self::normalize_metadata(m)?;
+  self.db.execute("INSERT INTO local_metadata VALUES(?1,?2,?3,?4,?5) ON CONFLICT(local_id) DO UPDATE SET display_name=excluded.display_name,category=excluded.category,tags_json=excluded.tags_json,archived=excluded.archived",params![id,m.name,m.category,serde_json::to_string(&m.tags).map_err(err)?,m.archived]).map_err(err)?;
   self.active=None;Ok(())
  }
  pub fn backup(&self,path:&Path)->Result<BackupReport>{

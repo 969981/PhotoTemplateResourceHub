@@ -140,6 +140,12 @@ async fn backup_library(state:State<'_,LocalState>)->core::Result<Option<core::l
  if let Some(path)=path{Ok(Some(state.0.lock().map_err(|e|e.to_string())?.backup(&path)?))}else{Ok(None)}
 }
 #[tauri::command]
+async fn merge_library(state:State<'_,LocalState>,confirmed:bool)->core::Result<Option<core::local_store::MergeReport>>{
+ if !confirmed{return Err("必须确认合并备份，不覆盖现有模板".into());}
+ let path=tauri::async_runtime::spawn_blocking(||rfd::FileDialog::new().add_filter("PhotoTemplate SQLite",&["sqlite"]).pick_file()).await.map_err(|e|e.to_string())?;
+ if let Some(path)=path{Ok(Some(state.0.lock().map_err(|e|e.to_string())?.merge_backup(&path)?))}else{Ok(None)}
+}
+#[tauri::command]
 fn list_local(state:State<'_,LocalState>)->core::Result<Vec<core::catalog::LocalInfo>>{
  state.0.lock().map_err(|e|e.to_string())?.list()
 }
@@ -210,4 +216,4 @@ fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXm
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,managed_local,update_local_metadata,backup_library,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

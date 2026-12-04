@@ -1,6 +1,6 @@
 # PhotoTemplateResourceHub
 
-中文摄影风格开放资源中心（V0.40 开发中） · [English](README.en.md)
+中文摄影风格开放资源中心（V0.41 开发中） · [English](README.en.md)
 
 提供稳定分类 ID、双语标签、来源登记、模板 JSON Schema 与 Rust 查询基础。当前 12 个一级分类、129 个二级分类、206 个标签、8 个候选来源。已登记 1334 个上游候选条目（5 个锁定来源），**实际模板文件 0 个**，不将索引或示例冒充实物。
 
@@ -45,6 +45,7 @@
 - [Nikon 语料回归与转换来源入库](docs/desktop-v038.md)
 - [V0.38 验收](indexes/v038-acceptance.json) / [黑白混色与反向 XMP](docs/desktop-v039.md)
 - [Nikon 原生恢复与编辑](docs/desktop-v040.md)
+- [V0.40 验收](indexes/v040-acceptance.json) / [Nikon 批量与反向编辑](docs/desktop-v041.md)
 - [路线图](ROADMAP.md) / [架构](docs/architecture.md)
 
 验证：`python -m pip install jsonschema`，`python scripts/validate.py`，`cargo test --workspace`。

@@ -48,6 +48,43 @@ fn edit_nikon_adapter(state:State<'_,AdapterState>,sha:String,request:nikon_core
  let review=serde_json::to_value(edited.review()).map_err(|e|e.to_string())?;
  *guard=Some(edited);Ok(review)
 }
+#[derive(Default)]
+struct NikonBatchState(Mutex<Option<core::nikon_batch::Batch>>);
+#[tauri::command]
+async fn scan_nikon_batch(state:State<'_,NikonBatchState>)->core::Result<Option<core::nikon_batch::Summary>>{
+ let result=tauri::async_runtime::spawn_blocking(||{
+  let root=match rfd::FileDialog::new().pick_folder(){Some(p)=>p,None=>return Ok(None)};
+  core::nikon_batch::Batch::scan(&root).map(Some)
+ }).await.map_err(|e|e.to_string())??;
+ if let Some(batch)=result{let review=batch.summary.clone();*state.0.lock().map_err(|e|e.to_string())?=Some(batch);Ok(Some(review))}else{Ok(None)}
+}
+#[tauri::command]
+fn save_nikon_batch(state:State<'_,NikonBatchState>,local:State<'_,LocalState>,token:String,confirmed:bool)->core::Result<core::nikon_batch::Saved>{
+ let batch=state.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("no reviewed Nikon batch")?.clone();
+ let mut store=local.0.lock().map_err(|e|e.to_string())?;batch.save(&mut store,&token,confirmed)
+}
+#[tauri::command]
+fn edit_nikon_curve(state:State<'_,AdapterState>,sha:String,points:Vec<[u8;2]>,confirmed:bool)->core::Result<serde_json::Value>{
+ let mut guard=state.0.lock().map_err(|e|e.to_string())?;
+ let a=guard.as_ref().ok_or("no inspected template")?;
+ if a.source_sha256!=sha{return Err("source changed".into());}
+ let next=a.curve_nikon(points,confirmed)?;let review=serde_json::to_value(next.review()).map_err(|e|e.to_string())?;*guard=Some(next);Ok(review)
+}
+#[tauri::command]
+async fn reverse_nikon_xmp(state:State<'_,AdapterState>,sha:String,strict:bool,confirmed:bool)->core::Result<Option<serde_json::Value>>{
+ let a=adapter_current(&state,&sha,confirmed)?;
+ let result=tauri::async_runtime::spawn_blocking(move||{
+  use std::io::Read;
+  let path=match rfd::FileDialog::new().add_filter("XMP",&["xmp"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+  let mut bytes=Vec::new();std::fs::File::open(path).map_err(|e|e.to_string())?.take(8*1024*1024+1).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
+  if bytes.len()>8*1024*1024{return Err("XMP exceeds 8MiB".into());}
+  let xml=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;a.apply_nikon_xmp(xml,strict).map(Some)
+ }).await.map_err(|e|e.to_string())??;
+ if let Some(next)=result{let mut guard=state.0.lock().map_err(|e|e.to_string())?;
+  if guard.as_ref().map(|a|a.source_sha256.as_str())!=Some(sha.as_str()){return Err("source changed".into());}
+  let review=serde_json::to_value(next.review()).map_err(|e|e.to_string())?;*guard=Some(next);Ok(Some(review))
+ }else{Ok(None)}
+}
 #[tauri::command]
 async fn export_template_adapter(state:State<'_,AdapterState>,sha:String,confirmed:bool,format:String,size:usize)->core::Result<bool>{
  let a=adapter_current(&state,&sha,confirmed)?;
@@ -290,8 +327,8 @@ async fn export_edit(state:State<'_,AppState>,edit:Edit)->core::Result<bool>{
   core::save_edit(&s,&edit,&p)?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
-fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXmp::default()).manage(AdapterState::default()).manage(AuthoredState::default()).setup(|app|{
+fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXmp::default()).manage(AdapterState::default()).manage(NikonBatchState::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,save_template_adapter,adapter_history,reopen_template_adapter,edit_nikon_adapter,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![inspect_template_adapter,preview_template_adapter,save_template_adapter,adapter_history,reopen_template_adapter,edit_nikon_adapter,edit_nikon_curve,reverse_nikon_xmp,scan_nikon_batch,save_nikon_batch,export_template_adapter,begin_recipe,preview_recipe,save_recipe,export_recipe_file,import_recipe_file,reopen_authored,authored_parents,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,index_local_fingerprints,local_fingerprint_groups,compare_local_luts,batch_local_metadata,managed_local,update_local_metadata,backup_library,merge_library,list_local,list_recipes,open_photo,open_raw_photo,render_photo_comparison,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

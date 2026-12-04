@@ -10,6 +10,7 @@ pub mod local_store;
 pub mod xmp_import;
 pub mod recipe_editor;
 pub mod template_adapter;
+pub mod nikon_batch;
 pub type Result<T> = std::result::Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]

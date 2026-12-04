@@ -1,0 +1,24 @@
+{
+  "revision": "a741a68045fe148f8fac5b343588a58f1f114579",
+  "runs": {
+    "desktop": 47270538909,
+    "nikon": 47270538910,
+    "validate": 47270538927
+  },
+  "all_passed": true,
+  "desktop_tests": 22,
+  "desktop_artifact": 15811790973,
+  "nikon_artifact": 15810991944,
+  "nikon": {
+    "parsed": 282,
+    "converted": 282,
+    "native_restored": 282,
+    "byte_roundtrip": 282,
+    "flexible": 264,
+    "classic": 18,
+    "distinct_cube_hashes": 273,
+    "unexpected": 0,
+    "vendor_equivalence_validated": false
+  },
+  "actual_webview_interaction": "not_tested"
+}

@@ -93,6 +93,31 @@ impl Adapter{
   if let Some(parent)=self.detail.get("reopened_from"){a.detail["reopened_from"]=parent.clone();}
   Ok(a)
  }
+ pub fn curve_nikon(&self,points:Vec<[u8;2]>,confirmed:bool)->Result<Self>{
+  if !confirmed{return Err("experimental curve opt-in required".into());}
+  let c=nikon_core::Container::parse(&self.native_bytes()?)?;
+  let edited=c.curve_edited(&nikon_core::curve::CurveRequest::Edit{points,resize:false},true)?;
+  let bytes=edited.serialize()?;if bytes==self.native_bytes()?{return Ok(self.clone());}
+  let mut next=Self::from_bytes(self.name.clone(),"np3",&bytes)?;
+  next.detail["parent_source_sha256"]=json!(self.source_sha256);
+  next.detail["experimental_curve_edit"]=json!(true);
+  next.losses.push("原生曲线 LUT 为实验自然三次样条重建，尚未验证相机渲染".into());
+  if let Some(v)=self.detail.get("reopened_from"){next.detail["reopened_from"]=v.clone();}
+  Ok(next)
+ }
+ pub fn apply_nikon_xmp(&self,xml:&str,strict:bool)->Result<Self>{
+  if xml.len()>8*1024*1024{return Err("XMP exceeds 8MiB".into());}
+  let c=nikon_core::Container::parse(&self.native_bytes()?)?;
+  let (edited,report)=c.apply_xmp(xml,strict,false)?;
+  let mut next=Self::from_bytes(self.name.clone(),"np3",&edited.serialize()?)?;
+  next.detail["parent_source_sha256"]=json!(self.source_sha256);
+  next.detail["xmp_reverse_mapping"]=report;
+  next.detail["xmp_input_sha256"]=json!(format!("{:x}",Sha256::digest(xml.as_bytes())));
+  next.detail["xmp_reverse_strict"]=json!(strict);
+  next.losses.push("XMP 反向写入仅应用兼容字段；未经验证的曲线变更禁用，跳过项见报告".into());
+  if let Some(v)=self.detail.get("reopened_from"){next.detail["reopened_from"]=v.clone();}
+  Ok(next)
+ }
  pub fn review(&self)->Review<'_>{Review{version:VERSION,name:&self.name,source_sha256:&self.source_sha256,source_format:&self.source_format,detail:&self.detail,losses:&self.losses,vendor_equivalence_validated:false,can_export_xmp:self.nikon_xml.is_some(),input_color_space:"sRGB",output_color_space:"sRGB"}}
  pub fn cube(&self,n:usize)->Result<Vec<u8>>{
   if ![17,33,65].contains(&n){return Err("unsupported grid size".into());}
@@ -133,6 +158,19 @@ impl Adapter{
   request.parameters.insert("saturation".into(),101.);assert!(a.edited_nikon(&request).is_err());
   let mut tampered=row.clone();tampered["review"]["detail"]["nikon_info"]["records"][4]["hex"]=json!("000000");assert!(Adapter::reopen_history(&id,&tampered).is_err());
   assert!(Adapter::reopen_history("local:bad",&row).is_err());
+ }
+ #[test]fn reverse_mapping_strict_and_curve_guard(){
+  let sample=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![128,1]},Record{tag:0x1e00,payload:vec![128,1]},Record{tag:0xabcdef,payload:vec![9,7,255]}]}.serialize().unwrap();
+  let a=Adapter::from_bytes("sample.np3".into(),"np3",&sample).unwrap();
+  let xml=r#"<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/" c:Contrast2012="20" c:Exposure2012="1"/>"#;
+  assert!(a.apply_nikon_xmp(xml,true).is_err());
+  let b=a.apply_nikon_xmp(xml,false).unwrap();
+  assert_eq!(b.detail["nikon_info"]["parameters"]["contrast"],20.);
+  assert!(b.detail["xmp_reverse_mapping"]["skipped"]["Exposure2012"].is_string());
+  assert_eq!(Container::parse(&b.native_bytes().unwrap()).unwrap().records.last().unwrap().payload,vec![9,7,255]);
+  assert_eq!(a.native_bytes().unwrap(),sample);
+  assert!(a.curve_nikon(vec![[0,0],[255,255]],false).is_err());
+  assert!(a.curve_nikon(vec![[0,0],[255,255]],true).is_err());
  }
  #[test]fn extensionless_container(){
   let sample=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![78,1]}]}.serialize().unwrap();

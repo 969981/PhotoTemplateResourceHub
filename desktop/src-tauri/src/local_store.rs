@@ -2,7 +2,15 @@
 use std::{path::Path,sync::Arc,collections::BTreeMap};
 use sha2::{Sha256,Digest};
 use rusqlite::{Connection,params};
+use serde::{Serialize,Deserialize};
 use crate::{catalog::{self,Local,LocalInfo},Result,err};
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalMetadata{pub name:String,pub category:String,pub tags:Vec<String>,pub archived:bool}
+#[derive(Serialize)]
+pub struct ManagedLocal{pub id:String,pub name_zh:String,pub size:usize,pub format:String,pub original_name:String,pub metadata:LocalMetadata}
+#[derive(Serialize)]
+pub struct BackupReport{pub templates:usize,pub payload_bytes:u64,pub backup_bytes:u64,pub sha256:String,pub archived:usize}
 pub struct Store{db:Connection,active:Option<Arc<Local>>}
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
@@ -13,13 +21,56 @@ impl Store{
   CREATE TABLE IF NOT EXISTS xmp_edit_origin(local_id TEXT NOT NULL REFERENCES local_lut(id),source_sha256 TEXT NOT NULL,algorithm TEXT NOT NULL,edit_sha256 TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,source_sha256,algorithm,edit_sha256));
   CREATE TABLE IF NOT EXISTS authored_recipe(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,report_json TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name));
   CREATE TABLE IF NOT EXISTS authored_lineage(local_id TEXT NOT NULL REFERENCES local_lut(id),recipe_sha256 TEXT NOT NULL,name TEXT NOT NULL,parent_local_id TEXT NOT NULL REFERENCES local_lut(id),parent_recipe_sha256 TEXT NOT NULL,parent_name TEXT NOT NULL,PRIMARY KEY(local_id,recipe_sha256,name,parent_local_id,parent_recipe_sha256,parent_name));
+  CREATE TABLE IF NOT EXISTS local_metadata(local_id TEXT PRIMARY KEY REFERENCES local_lut(id),display_name TEXT NOT NULL,category TEXT NOT NULL,tags_json TEXT NOT NULL,archived INTEGER NOT NULL CHECK(archived IN (0,1)));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
  pub fn list(&self)->Result<Vec<LocalInfo>>{
-  let mut st=self.db.prepare("SELECT id,name,size FROM local_lut ORDER BY name,id").map_err(err)?;
+  let mut st=self.db.prepare("SELECT l.id,COALESCE(m.display_name,l.name),l.size FROM local_lut l LEFT JOIN local_metadata m ON m.local_id=l.id ORDER BY COALESCE(m.display_name,l.name),l.id").map_err(err)?;
   let rows=st.query_map([],|r|Ok(LocalInfo{id:r.get(0)?,name_zh:format!("本地 · {}",r.get::<_,String>(1)?),size:r.get(2)?})).map_err(err)?;
   rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
+ }
+ pub fn managed(&self)->Result<Vec<ManagedLocal>>{
+  let mut st=self.db.prepare("SELECT l.id,l.name,l.size,l.format,COALESCE(m.display_name,l.name),COALESCE(m.category,''),COALESCE(m.tags_json,'[]'),COALESCE(m.archived,0) FROM local_lut l LEFT JOIN local_metadata m ON l.id=m.local_id ORDER BY COALESCE(m.display_name,l.name),l.id").map_err(err)?;
+  let rows=st.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,usize>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,bool>(7)?))).map_err(err)?;
+  let mut out=Vec::new();
+  for row in rows{let (id,original_name,size,format,name,category,tags,archived)=row.map_err(err)?;let tags=serde_json::from_str(&tags).map_err(err)?;out.push(ManagedLocal{id,name_zh:format!("本地 · {name}"),size,format,original_name,metadata:LocalMetadata{name,category,tags,archived}});}
+  Ok(out)
+ }
+ pub fn set_metadata(&mut self,id:&str,m:LocalMetadata)->Result<()>{
+  let name=crate::recipe_editor::validate_name(&m.name)?;
+  let category=m.category.trim().to_string();
+  if !category.is_empty()&&!catalog::categories()?.iter().any(|c|c.id==category){return Err("unknown category".into());}
+  if m.tags.len()>16{return Err("最多16个标签".into());}
+  let mut tags=Vec::<String>::new();
+  for tag in m.tags{let t=tag.trim().to_string();if t.is_empty()||t.chars().count()>32||t.chars().any(char::is_control){return Err("标签须为1–32个非控制字符".into());}if !tags.iter().any(|x|x.to_lowercase()==t.to_lowercase()){tags.push(t);}}
+  self.db.execute("INSERT INTO local_metadata VALUES(?1,?2,?3,?4,?5) ON CONFLICT(local_id) DO UPDATE SET display_name=excluded.display_name,category=excluded.category,tags_json=excluded.tags_json,archived=excluded.archived",params![id,name,category,serde_json::to_string(&tags).map_err(err)?,m.archived]).map_err(err)?;
+  self.active=None;Ok(())
+ }
+ pub fn backup(&self,path:&Path)->Result<BackupReport>{
+  // Reserve the filename atomically. VACUUM INTO accepts an existing empty file.
+  let file=std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(err)?;drop(file);
+  let result=(||{
+   let target=path.to_str().ok_or("backup path must be Unicode")?;
+   self.db.execute("VACUUM INTO ?1",params![target]).map_err(err)?;
+   let db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
+   let check:String=db.query_row("PRAGMA integrity_check",[],|r|r.get(0)).map_err(err)?;
+   if check!="ok"{return Err("backup integrity check failed".into());}
+   if db.prepare("PRAGMA foreign_key_check").map_err(err)?.exists([]).map_err(err)?{return Err("backup foreign key check failed".into());}
+   let mut st=db.prepare("SELECT id,name,format,size,payload FROM local_lut ORDER BY id").map_err(err)?;
+   let mut rows=st.query([]).map_err(err)?;let mut templates=0usize;let mut payload_bytes=0u64;
+   while let Some(row)=rows.next().map_err(err)?{
+    let id:String=row.get(0).map_err(err)?;let name:String=row.get(1).map_err(err)?;let format:String=row.get(2).map_err(err)?;let size:usize=row.get(3).map_err(err)?;let data:Vec<u8>=row.get(4).map_err(err)?;
+    let lut=catalog::parse_local(&data,&name,&format)?;if lut.info.id!=id||lut.info.size!=size{return Err("backup LUT identity mismatch".into());}
+    templates+=1;payload_bytes+=data.len() as u64;
+   }
+   let archived:usize=db.query_row("SELECT count(*) FROM local_metadata WHERE archived=1",[],|r|r.get(0)).map_err(err)?;
+   drop(rows);drop(st);drop(db);
+   let mut file=std::fs::File::open(path).map_err(err)?;let backup_bytes=file.metadata().map_err(err)?.len();
+   use std::io::Read;let mut hash=Sha256::new();let mut buf=[0u8;65536];loop{let n=file.read(&mut buf).map_err(err)?;if n==0{break;}hash.update(&buf[..n]);}
+   Ok(BackupReport{templates,payload_bytes,backup_bytes,sha256:format!("{:x}",hash.finalize()),archived})
+  })();
+  if result.is_err(){let _=std::fs::remove_file(path);}result
  }
  pub fn import(&mut self,path:&Path,format:&str)->Result<LocalInfo>{
   let data=catalog::read_local(path)?;
@@ -110,7 +161,7 @@ impl Store{
  }
  pub fn get(&mut self,id:&str)->Result<Arc<Local>>{
   if let Some(l)=&self.active{if l.info.id==id{return Ok(l.clone());}}
-  let (name,format,size,data):(String,String,usize,Vec<u8>)=self.db.query_row("SELECT name,format,size,payload FROM local_lut WHERE id=?1",params![id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(err)?;
+  let (name,format,size,data):(String,String,usize,Vec<u8>)=self.db.query_row("SELECT COALESCE(m.display_name,l.name),l.format,l.size,l.payload FROM local_lut l LEFT JOIN local_metadata m ON l.id=m.local_id WHERE l.id=?1",params![id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(err)?;
   let l=catalog::parse_local(&data,&name,&format)?;
   if l.info.id!=id||l.info.size!=size{return Err("local LUT integrity mismatch".into());}
   let l=Arc::new(l);self.active=Some(l.clone());Ok(l)
@@ -195,6 +246,21 @@ mod tests{
   assert_eq!(store.save_authored_child(&base,&BTreeMap::new(),None,"原始",Some(&parent)).unwrap().id,a.id);assert!(store.authored_parents(&a.id).unwrap().is_empty());
   let mut bad=store.authored_reports(&a.id).unwrap().remove(0);bad["draft"]["parameters"]["exposure"]=serde_json::json!(0.9);
   assert!(crate::recipe_editor::Draft::restore_history(&a.id,&bad).is_err());assert!(store.reopen_authored(&a.id,31).is_err());
+ }
+ #[test]fn managed_library_and_verified_backup(){
+  let dir=std::env::temp_dir().join(format!("ptr-backup-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();
+  let backup=dir.join("backup.sqlite");let _=std::fs::remove_file(&backup);
+  let mut store=Store::open(Path::new(":memory:")).unwrap();let d=crate::recipe_editor::Draft::new("neutral").unwrap();
+  let a=store.save_authored(&d,&BTreeMap::new(),"原始").unwrap();
+  let cat=catalog::categories().unwrap()[0].id.clone();
+  store.set_metadata(&a.id,LocalMetadata{name:"新名称".into(),category:cat.clone(),tags:vec!["Portrait".into(),"portrait".into(),"人像".into()],archived:true}).unwrap();
+  let rows=store.managed().unwrap();assert_eq!(rows.len(),1);assert_eq!(rows[0].metadata.tags,vec!["Portrait","人像"]);assert!(rows[0].metadata.archived);assert_eq!(rows[0].original_name,"原始");assert_eq!(store.get(&a.id).unwrap().info.name_zh,"本地 · 新名称");
+  let report=store.backup(&backup).unwrap();assert_eq!(report.templates,1);assert_eq!(report.archived,1);assert!(report.payload_bytes>0);assert_eq!(report.sha256,format!("{:x}",Sha256::digest(std::fs::read(&backup).unwrap())));
+  assert!(store.backup(&backup).is_err());
+  {let mut restored=Store::open(&backup).unwrap();let rows=restored.managed().unwrap();assert_eq!(rows[0].metadata.category,cat);assert!(rows[0].metadata.archived);assert_eq!(restored.get(&a.id).unwrap().info.id,a.id);assert_eq!(restored.authored_reports(&a.id).unwrap().len(),1);}
+  store.set_metadata(&a.id,LocalMetadata{name:"新名称".into(),category:cat,tags:vec![],archived:false}).unwrap();assert!(!store.managed().unwrap()[0].metadata.archived);
+  assert!(store.set_metadata("local:bad",LocalMetadata{name:"bad".into(),category:"".into(),tags:vec![],archived:false}).is_err());
+  std::fs::remove_dir_all(dir).unwrap();
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

@@ -16,3 +16,5 @@
 #recipeShape fieldset{min-width:0;border:1px solid #50564e;margin:6px 0;padding:6px}#recipeShape label{display:grid;gap:3px;margin:4px 0}#recipeShape input{width:100%;min-width:0}#recipeShape svg{width:100%;background:#171a18;border:1px solid #50564e}#recipeShape details{margin:6px 0}.authCurveRow{display:grid;grid-template-columns:1fr 1fr 28px;gap:4px}.authCurveRow button{padding:3px}#recipeImport{width:100%;margin:3px 0}
 
 .recipeHistoryButtons{display:grid;grid-template-columns:1fr 1fr;gap:6px}#recipePreviewState{overflow-wrap:anywhere}
+
+#localMeta{border:1px solid #50564e;padding:8px;margin:6px 0}#localMeta[hidden]{display:none}#localMeta input:not([type=checkbox]),#localMeta select,#localSearch,#localCategory{width:100%;min-width:0}#localBackupStatus{overflow-wrap:anywhere}#localManage,#localBackup{width:100%;margin:4px 0}

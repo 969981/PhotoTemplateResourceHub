@@ -27,14 +27,17 @@ pub async fn begin_inverse_fit(state:State<'_,InverseState>,size:usize,confirmed
     if !confirmed_srgb{return Err("confirm assumed display sRGB before fitting".into());}
     if ![17,33,65].contains(&size){return Err("invalid residual size".into());}
     let work=tauri::async_runtime::spawn_blocking(move||{
-        let path=match rfd::FileDialog::new().add_filter("3D CUBE / Hald",&["cube","png","tif","tiff"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+        let path=match rfd::FileDialog::new().add_filter("3D CUBE / Hald / RGBTable Profile",&["cube","png","tif","tiff","xmp"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
         let ext=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
-        let format=match ext.as_str(){"cube"=>"cube","png"|"tif"|"tiff"=>"hald",_=>return Err("unsupported LUT file".into())};
+        let format=match ext.as_str(){"cube"=>"cube","png"|"tif"|"tiff"=>"hald","xmp"=>"xmp",_=>return Err("unsupported LUT file".into())};
         let bytes=core::catalog::read_local(&path)?;
-        let l=core::catalog::parse_local(&bytes,"inverse source",format)?;
-        let fit=fit_v2(&l.lut,size)?;
+        let lut=if format=="xmp"{
+            let xml=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
+            xmp_core::rgb_table::extract(xml)?
+        }else{core::catalog::parse_local(&bytes,"inverse source",format)?.lut};
+        let fit=fit_v2(&lut,size)?;
         let metrics=serde_json::json!({"pure_rmse":fit.validation.rmse,"compensated_rmse":fit.validation_compensated.rmse,"validation_channels":fit.validation.channels});
-        let verified=VerifiedFit{source_sha256:recipe_core::inverse_fit::persistence::source_fingerprint(&l.lut),
+        let verified=VerifiedFit{source_sha256:recipe_core::inverse_fit::persistence::source_fingerprint(&lut),
             editable:recipe_core::inverse_fit::persistence::EditableFit{parameters:fit.parameters,residual:fit.residual}};
         Ok::<_,String>(Some((verified,metrics)))
     }).await.map_err(|e|e.to_string())??;
@@ -96,5 +99,34 @@ pub async fn export_inverse_xmp(state:State<'_,InverseState>,token:String,parame
         let path=match rfd::FileDialog::new().add_filter(&format,&[&format]).set_file_name(format!("inverse-approx.{format}")).save_file(){Some(p)=>p,None=>return Ok(false)};
         if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case(&format)){return Err("wrong file extension".into());}
         core::recipe_editor::write_new(&path,&bytes)?;Ok(true)
+    }).await.map_err(|e|e.to_string())?
+}
+
+#[tauri::command]
+pub async fn inspect_rgb_profile()->core::Result<Option<serde_json::Value>>{
+    tauri::async_runtime::spawn_blocking(||{
+        let path=match rfd::FileDialog::new().add_filter("RGBTable XMP",&["xmp"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+        let bytes=core::catalog::read_local(&path)?;
+        let xml=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
+        let (_,m)=xmp_core::rgb_table::extract_native(xml)?;
+        Ok(Some(serde_json::json!({"metadata":m,"display_srgb_supported":m.display_srgb(),"scope":"embedded table only, not complete Adobe look"})))
+    }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+pub async fn export_inverse_profile(state:State<'_,InverseState>,token:String,parameters:Parameters,residual_strength:f64,confirmed:bool)->core::Result<bool>{
+    if !confirmed{return Err("confirm experimental profile export".into());}
+    let f=edited(&state,&token,parameters)?;
+    tauri::async_runtime::spawn_blocking(move||{
+        let n=32usize;let mut data=Vec::with_capacity(n.pow(3));
+        for b in 0..n{for g in 0..n{for r in 0..n{
+            let x=[r,g,b].map(|v|v as f64/(n-1)as f64);
+            data.push(f.editable.apply(x,residual_strength)?.map(|v|v as f32));
+        }}}
+        let lut=lut_core::Lut::new(n,[0.;3],[1.;3],data)?;
+        let digest=xmp_digest(&f,residual_strength)?;
+        let xml=xmp_core::rgb_table::profile(&lut,"Inverse LUT experimental profile",&digest[..32])?;
+        let path=match rfd::FileDialog::new().add_filter("Experimental XMP Profile",&["xmp"]).set_file_name("inverse-profile.xmp").save_file(){Some(p)=>p,None=>return Ok(false)};
+        if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case("xmp")){return Err("wrong file extension".into());}
+        core::recipe_editor::write_new(&path,xml.as_bytes())?;Ok(true)
     }).await.map_err(|e|e.to_string())?
 }

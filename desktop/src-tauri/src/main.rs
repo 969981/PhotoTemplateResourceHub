@@ -183,8 +183,32 @@ async fn nikon_save(state:State<'_,core::nikon_editor::NikonState>,token:String,
  }).await.map_err(|e|e.to_string())?
 }
 
+
+#[tauri::command]
+fn nikon_curve_preview(state:State<'_,core::nikon_editor::NikonState>,token:String,request:nikon_core::curve::CurveRequest)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入 Nikon 预设")?.curve_preview(&token,&request)
+}
+#[tauri::command]
+fn nikon_curve_apply(state:State<'_,core::nikon_editor::NikonState>,token:String,request:nikon_core::curve::CurveRequest,confirmed:bool)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.as_mut().ok_or("请先导入 Nikon 预设")?.curve_apply(&token,&request,confirmed)
+}
+#[tauri::command]
+async fn nikon_xmp_pick()->core::Result<Option<String>>{
+ tauri::async_runtime::spawn_blocking(||{
+  use std::io::Read;
+  let p=match rfd::FileDialog::new().add_filter("Adobe XMP",&["xmp"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+  let mut bytes=Vec::new();std::fs::File::open(p).map_err(|e|e.to_string())?.take(2_000_001).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
+  if bytes.len()>2_000_000{return Err("XMP 超过 2 MB".into());}
+  Ok(Some(String::from_utf8(bytes).map_err(|e|e.to_string())?))
+ }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+fn nikon_xmp_apply(state:State<'_,core::nikon_editor::NikonState>,token:String,xml:String,strict:bool,experimental:bool,apply:bool)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.as_mut().ok_or("请先导入 Nikon 预设")?.import_xmp(&token,&xml,strict,experimental,apply)
+}
+
 fn main(){tauri::Builder::default().manage(AppState::default()).manage(core::nikon_editor::NikonState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_curve_preview,nikon_curve_apply,nikon_xmp_pick,nikon_xmp_apply,nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

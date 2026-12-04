@@ -1,34 +1,76 @@
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let review=null,busy=false,inputs=[];
+let review=null,busy=false,inputs=[],curveDraft=null,curvePreview=null,xmpXml=null,xmpChecked=null;
 const base=[["sharpening","锐化",-3,9,.25],["mid_range_sharpening","中等范围锐化",-5,5,.25],["clarity","清晰度",-5,5,.25],["contrast","对比度",-100,100,1],["highlights","高光",-100,100,1],["shadows","阴影",-100,100,1],["whites","白色",-100,100,1],["blacks","黑色",-100,100,1],["saturation","饱和度",-100,100,1]];
 const channels=[["red","红色"],["orange","橙色"],["yellow","黄色"],["green","绿色"],["cyan","青色"],["blue","蓝色"],["purple","紫色"],["magenta","洋红色"]];
 const tones=[["highlights","高光"],["midtones","中间调"],["shadows","阴影"]];
 const status=s=>{$("nikonStatus").textContent=s};
 const editable=()=>review?.recipe.semantic_status==="flexible_color";
-function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs)f.input.disabled=busy||f.inactive}
+function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs)f.input.disabled=busy||f.inactive;for(const el of $("nikonCurvePanel").querySelectorAll("button,input"))el.disabled=busy||el.dataset.locked==="1";$("nikonXmpPick").disabled=busy||!editable();$("nikonStrict").disabled=busy;$("nikonXmpExperimental").disabled=busy;$("nikonXmpCheck").disabled=busy||!xmpXml||!editable();$("nikonXmpCommit").disabled=busy||!xmpChecked||!editable()}
 async function run(fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls()}}
 function section(title){const el=document.createElement("section"),h=document.createElement("h3");h.textContent=title;el.append(h);$("nikonFields").append(el);return el}
 function field(el,label,group,key,value,min,max,step){const row=document.createElement("label"),span=document.createElement("span"),input=document.createElement("input");span.textContent=label;input.type=typeof value==="number"||value===null?"number":"text";if(input.type==="number"){input.min=min;input.max=max;input.step=step}input.value=value??"";const inactive=value===null;input.disabled=inactive;input.placeholder=inactive?"不适用":"";row.append(span,input);el.append(row);inputs.push({input,group,key,value,inactive});}
-function render(){const r=review.recipe;inputs=[];$("nikonFields").replaceChildren();$("nikonInfo").textContent=review.file_name+" · "+r.format+" "+r.version+" · "+r.semantic_status+" · "+(review.dirty?"草稿已修改":"原始状态");$("nikonRaw").textContent=JSON.stringify(r,null,2);
+function render(){const r=review.recipe;inputs=[];curveDraft=null;curvePreview=null;xmpXml=null;xmpChecked=null;$("nikonXmpReport").textContent="";$("nikonImportPanel").hidden=!editable();renderCurve();$("nikonFields").replaceChildren();$("nikonInfo").textContent=review.file_name+" · "+r.format+" "+r.version+" · "+r.semantic_status+" · "+(review.dirty?"草稿已修改":"原始状态");$("nikonRaw").textContent=JSON.stringify(r,null,2);
  if(!editable()){const el=section("经典模式 · 只读");const p=document.createElement("pre");p.textContent=JSON.stringify(r.classic??{},null,2);el.append(p);controls();return}
  const basic=section("基础参数");field(basic,"预设名称","name","name",r.name);for(const [k,label,min,max,step] of base)field(basic,label,"parameters",k,r.parameters[k],min,max,step);
  if(r.comment!==undefined)field(basic,"备注（原有容量内）","comment","comment",r.comment);
  for(const [k,label] of channels){const el=section(label+" · 颜色混合器");for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])field(el,n,"colors","blender."+k+"."+p,r.color_blender?.[k]?.[p]??null,-100,100,1)}
  for(const [k,label] of tones){const el=section(label+" · 色彩分级");for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])field(el,n,"colors","grading."+k+"."+p,r.color_grading?.[k]?.[p]??null,p==="hue"?0:-100,p==="hue"?360:100,1)}
  const mix=section("色彩分级 · 全局");field(mix,"混合","colors","grading.blending",r.color_grading?.blending??null,0,100,1);field(mix,"平衡","colors","grading.balance",r.color_grading?.balance??null,-100,100,1);
- if(r.curve){const el=section("色调曲线 · 原始只读");const p=document.createElement("p");p.textContent=r.curve.point_count+" 控制点 / 257 LUT 项；基础色调互斥字段已禁用";el.append(p);}
+
  controls()
 }
 function request(){const result={parameters:{},colors:{}};for(const f of inputs){if(f.inactive)continue;const v=f.input.type==="number"?f.input.valueAsNumber:f.input.value;if(v===f.value)continue;if(f.input.type==="number"&&(!Number.isFinite(v)||!f.input.checkValidity()))throw Error("参数无效："+f.key);if(f.group==="name"||f.group==="comment")result[f.group]=v;else result[f.group][f.key]=v;}return result}
-function pending(){const r=request();return Object.keys(r.parameters).length||Object.keys(r.colors).length||r.name!==undefined||r.comment!==undefined}
+function scalarPending(){const r=request();return Object.keys(r.parameters).length||Object.keys(r.colors).length||r.name!==undefined||r.comment!==undefined}function pending(){return scalarPending()||curveDraft!==null}
 $("nikonOpenPanel").onclick=()=>$("nikonDialog").showModal();
 $("nikonClose").onclick=()=>{if(!busy)$("nikonDialog").close()};
-$("nikonOpen").onclick=()=>run(async()=>{if(review&&(review.dirty||pending())&&!confirm("放弃当前草稿并打开其他预设？"))return;const r=await invoke("nikon_open");if(r){review=r;render();status("已读取原始预设")}});
-$("nikonApply").onclick=()=>run(async()=>{review=await invoke("nikon_edit",{token:review.token,request:request()});render();status("已应用至内存草稿 · 原文件未修改")});
-$("nikonReset").onclick=()=>run(async()=>{review=await invoke("nikon_reset",{token:review.token});render();status("已恢复原始参数")});
+$("nikonOpen").onclick=()=>run(async()=>{if(review&&(review.dirty||curveDraft||inputs.some(f=>!f.inactive&&String(f.input.value)!==String(f.value)))&&!confirm("放弃当前草稿并打开其他预设？"))return;const r=await invoke("nikon_open");if(r){review=r;render();status("已读取原始预设")}});
+$("nikonApply").onclick=()=>run(async()=>{if(curveDraft)throw Error("请先处理待修改曲线");review=await invoke("nikon_edit",{token:review.token,request:request()});render();status("已应用至内存草稿 · 原文件未修改")});
+$("nikonReset").onclick=()=>run(async()=>{if(!confirm("恢复原始预设并放弃当前修改？"))return;review=await invoke("nikon_reset",{token:review.token});render();status("已恢复原始参数")});
 async function save(format){if(pending())throw Error("请先应用待修改参数");if(format==="xmp"&&!confirm("确认接受近似 XMP 转换及不支持字段丢失？"))return;const ok=await invoke("nikon_save",{token:review.token,format,bake:$("nikonBake").checked});status(ok?"已另存新文件":"已取消保存")}
 $("nikonSave").onclick=()=>run(()=>save(review.recipe.format.toLowerCase()));
 $("nikonJson").onclick=()=>run(()=>save("json"));
 $("nikonXmp").onclick=()=>run(()=>save("xmp"));
+
+function button(text,fn,locked=false){const b=document.createElement("button");b.textContent=text;b.onclick=fn;b.dataset.locked=locked?"1":"0";return b}
+function renderCurve(){
+ const panel=$("nikonCurvePanel");panel.replaceChildren();panel.hidden=!review;if(!review)return;
+ const cv=review.recipe.curve,orig=review.original_curve,h=document.createElement("h3");h.textContent="色调曲线 · 原始 / 当前 / 候选 LUT";panel.append(h);
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 275 275");svg.setAttribute("class","nikon-curve-graph");
+ function line(pts,color,dash=false){const el=document.createElementNS(ns,"polyline");el.setAttribute("points",pts.map(([x,y])=>(10+x)+","+(265-y)).join(" "));el.setAttribute("fill","none");el.setAttribute("stroke",color);el.setAttribute("stroke-width","1.6");if(dash)el.setAttribute("stroke-dasharray","4 3");svg.append(el);}
+ for(let i=0;i<=4;i++){let v=i*255/4;line([[v,0],[v,255]],"#555");line([[0,v],[255,v]],"#555")}
+ line([[0,0],[255,255]],"#777",true);
+ const lut=(c,color)=>{if(c?.lut_u16_be?.length===257)line(c.lut_u16_be.map((v,i)=>[i*255/256,Math.max(0,Math.min(255,v*255/32767))]),color)};
+ lut(orig,"#999");lut(cv,"#70aaf0");lut(curvePreview?.curve,"#79d5a1");
+ const pts=curveDraft?.points??cv?.points??[];
+ if(pts.length){line(pts,"#e8bc73",true);for(const [x,y] of pts){const p=document.createElementNS(ns,"circle");p.setAttribute("cx",10+x);p.setAttribute("cy",265-y);p.setAttribute("r",3);p.setAttribute("fill","#e8bc73");svg.append(p)}}
+ panel.append(svg);const legend=document.createElement("p");legend.className="small";legend.textContent="灰：源文件 LUT　蓝：当前 LUT　绿：Rust 候选 LUT　金：控制点（非实际照片渲染）";panel.append(legend);
+ if(cv?.levels){const p=document.createElement("p");p.textContent="Levels / Gamma: "+JSON.stringify(cv.levels);panel.append(p)}
+ if(!editable())return;
+ function update(request){curveDraft=request;curvePreview=null;renderCurve();controls()}
+ if(!curveDraft){
+  if(cv)panel.append(button("编辑控制点",()=>update({operation:"edit",points:cv.points.map(p=>[...p]),resize:true})),button("删除曲线",()=>update({operation:"remove",restore:{contrast:0,highlights:0,shadows:0,whites:0,blacks:0}})));
+  else panel.append(button("新增曲线",()=>update({operation:"add",points:[[0,0],[128,128],[255,255]]})));
+ }else if(curveDraft.operation==="remove"){
+  const p=document.createElement("p");p.textContent="删除曲线后使用以下显式恢复值；默认零不是原有数值。";panel.append(p);
+  for(const [k,label] of base.filter(f=>Object.hasOwn(curveDraft.restore,f[0]))){const l=document.createElement("label"),n=document.createElement("input");n.type="number";n.min=-100;n.max=100;n.step=1;n.value=curveDraft.restore[k];l.textContent=label;n.onchange=()=>{if(!n.checkValidity()||!Number.isInteger(n.valueAsNumber)){n.value=curveDraft.restore[k];return}curveDraft.restore[k]=n.valueAsNumber;curvePreview=null;renderCurve();controls()};l.append(n);panel.append(l)}
+ }else{
+  const list=document.createElement("div");list.className="nikon-point-list";
+  pts.forEach((p,i)=>{const row=document.createElement("div");row.className="curveRow";for(let j=0;j<2;j++){const n=document.createElement("input");n.type="number";n.min=0;n.max=255;n.step=1;n.value=p[j];n.setAttribute("aria-label",(j?"输出":"输入")+" "+(i+1));n.onchange=()=>{const v=n.valueAsNumber;if(!Number.isInteger(v)||v<0||v>255||(j===0&&((i>0&&v<=pts[i-1][0])||(i+1<pts.length&&v>=pts[i+1][0])))){n.value=p[j];status("控制点必须为 0–255 整数且 X 严格递增");return}const next=pts.map(a=>[...a]);next[i][j]=v;update({...curveDraft,points:next})};row.append(n)}row.append(button("−",()=>update({...curveDraft,points:pts.filter((_,j)=>j!==i)}),pts.length<=2));list.append(row)});
+  panel.append(list,button("增加控制点",()=>{let i=0;for(let j=1;j<pts.length-1;j++)if(pts[j+1][0]-pts[j][0]>pts[i+1][0]-pts[i][0])i=j;if(pts[i+1][0]-pts[i][0]<2)return;const next=pts.map(p=>[...p]);next.splice(i+1,0,[Math.floor((pts[i][0]+pts[i+1][0])/2),Math.round((pts[i][1]+pts[i+1][1])/2)]);update({...curveDraft,points:next})},pts.length>=20));
+ }
+ if(curveDraft){
+  panel.append(button("计算候选 LUT",()=>run(async()=>{if(scalarPending())throw Error("请先处理待修改数值");curvePreview=await invoke("nikon_curve_preview",{token:review.token,request:curveDraft});renderCurve();status("候选曲线已计算 · 未写入")})),
+   button("应用实验曲线",()=>run(async()=>{if(scalarPending())throw Error("请先处理待修改数值");if(!confirm("确认实验性曲线写入？原文件不修改，尚未验证相机实际导入。"))return;review=await invoke("nikon_curve_apply",{token:review.token,request:curveDraft,confirmed:true});render();status("已应用曲线至草稿")})),
+   button("放弃曲线修改",()=>{curveDraft=null;curvePreview=null;renderCurve();controls()}));
+ }
+}
+function invalidateXmp(){xmpChecked=null;$("nikonXmpReport").textContent="请重新检查转换";controls()}
+$("nikonStrict").onchange=invalidateXmp;$("nikonXmpExperimental").onchange=invalidateXmp;
+$("nikonXmpPick").onclick=()=>run(async()=>{if(pending())throw Error("请先处理待修改参数或曲线");const xml=await invoke("nikon_xmp_pick");if(xml!==null){xmpXml=xml;invalidateXmp();status("已读取 XMP，尚未应用")}});
+function xmpArgs(apply){return {token:review.token,xml:xmpXml,strict:$("nikonStrict").checked,experimental:$("nikonXmpExperimental").checked,apply}}
+$("nikonXmpCheck").onclick=()=>run(async()=>{if(pending())throw Error("请先处理待修改参数或曲线");xmpChecked=null;const result=await invoke("nikon_xmp_apply",xmpArgs(false));xmpChecked=xmpArgs(false);$("nikonXmpReport").textContent=JSON.stringify(result.report,null,2);status("转换检查完成 · 草稿未修改")});
+$("nikonXmpCommit").onclick=()=>run(async()=>{if(pending())throw Error("请先处理待修改参数或曲线");if(!xmpChecked||JSON.stringify(xmpChecked)!==JSON.stringify(xmpArgs(false)))throw Error("请重新检查");if(!confirm("应用已检查的 XMP 转换？"))return;const result=await invoke("nikon_xmp_apply",xmpArgs(true));review=result.review;render();$("nikonXmpReport").textContent=JSON.stringify(result.report,null,2);status("XMP 已应用至草稿")});
+$("nikonDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+
 controls();

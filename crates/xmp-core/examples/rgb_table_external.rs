@@ -29,6 +29,17 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
   let (baked,clip)=bake_srgb(&lut,&meta,33)?;
   let f=fit_v2(&baked,33)?;
   let fit=VerifiedFit::from_source(&baked,f.parameters,33)?;
+  let linked=xmp_core::linked_asset::LinkedAsset{native:restored,fit:fit.clone(),strength:0.73,bake_grid:33};
+  let asset_bytes=linked.encode()?;
+  let asset=xmp_core::linked_asset::LinkedAsset::decode(&asset_bytes)?;
+  assert_eq!(asset.native.source_bytes(),xml.as_bytes());
+  assert_eq!(asset.strength,0.73);
+  assert!(asset.fit.matches_source(&baked));
+  assert_eq!(asset.fit.editable.residual,fit.editable.residual);
+  for x in [[0.1,0.3,0.9],[0.6,0.5,0.4]]{
+   assert_eq!(asset.fit.editable.apply(x,asset.strength)?,fit.editable.apply(x,0.73)?);
+  }
+  eprintln!("{} linked_asset_bytes={} source_link=verified strength=0.73",path,asset_bytes.len());
   let native=DisplayTransform::new(&lut,&meta)?;
   let mut independent=GamutAudit::default();
   let mut errors=[0.;3];let mut de=[0.;3];let mut max_de=[0f64;3];
@@ -45,7 +56,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
   }}}
   let rmse=errors.map(|v|(v/(3*1331)as f64).sqrt());let mean_de=de.map(|v|v/1331.);
   eprintln!("{} baked_rmse={:.8} pure_rmse={:.8} compensated_rmse={:.8} baked_de={:.8} pure_de={:.8} compensated_de={:.8} input_clip={} output_clip={} points={}",path,rmse[0],rmse[1],rmse[2],mean_de[0],mean_de[1],mean_de[2],clip.input_clipped,clip.output_clipped,clip.points);
-  rows.push(json!({"file":std::path::Path::new(&path).file_name().unwrap().to_string_lossy(),"metadata":meta,"sample_count":lut.samples().len(),"display_srgb_supported":meta.display_srgb(),"native_repack_exact":true,"native_archive_exact":true,"archive_bytes":archived.len(),"bake_gamut_audit":clip,"holdout_gamut_audit":independent,"rmse_bake_pure_compensated":rmse,"mean_de_bake_pure_compensated":mean_de,"max_de_bake_pure_compensated":max_de}));
+  rows.push(json!({"file":std::path::Path::new(&path).file_name().unwrap().to_string_lossy(),"metadata":meta,"sample_count":lut.samples().len(),"display_srgb_supported":meta.display_srgb(),"native_repack_exact":true,"native_archive_exact":true,"archive_bytes":archived.len(),"linked_asset_bytes":asset_bytes.len(),"source_link_verified":true,"bake_gamut_audit":clip,"holdout_gamut_audit":independent,"rmse_bake_pure_compensated":rmse,"mean_de_bake_pure_compensated":mean_de,"max_de_bake_pure_compensated":max_de}));
  }
  assert_eq!(rows.len(),3);
  std::fs::write(out,serde_json::to_string_pretty(&json!({"source":"third-party generated Fujifilm-LUTs profiles; not Adobe originals","profiles":rows,"adobe_render_validated":false}))?)?;

@@ -1,0 +1,38 @@
+name: RGBTable external samples
+on:
+  pull_request:
+    paths:
+      - 'crates/xmp-core/**'
+      - '.github/workflows/rgb-table-external.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch pinned public inputs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen
+          from urllib.parse import quote
+          from hashlib import sha1
+          p=Path('rgb-table-inputs');p.mkdir(exist_ok=True)
+          root='https://raw.githubusercontent.com/pyrocat101/Fujifilm-LUTs/c687686384bbe6983c7d20d5ade21068d08dfbf8/output/ACR_profiles/'
+          for name,expected in [('Fujifilm Velvia.xmp','2d97f8fe045f09bb7aa7a94591ba3a5e1c7d237a'),('Fujifilm ASTIA.xmp','132dfb5aa1e2fd5c347df25ce4f2e605ba22b836'),('Fujifilm ACROS.xmp','788fead004cb59f38a567172a383865da78e2546')]:
+              with urlopen(root+quote(name),timeout=30) as r: data=r.read(1000001)
+              assert len(data)<=1000000
+              assert sha1(b'blob '+str(len(data)).encode()+b'\x00'+data).hexdigest()==expected
+              (p/name).write_bytes(data)
+          PY
+      - run: cargo generate-lockfile
+      - run: cargo run --locked --release -p xmp-core --example rgb_table_external -- external-rgb-table-report.json rgb-table-inputs/*.xmp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: external-rgb-table-metadata
+          path: external-rgb-table-report.json
+          if-no-files-found: error

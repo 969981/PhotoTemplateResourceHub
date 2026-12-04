@@ -1,13 +1,16 @@
 import {EditHistory} from "./edit-history.mjs";
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
+let assetAfter=null,assetFilter=null;
+let inverseSession=null,inverseParams=null,inverseXmpReview=null;
+const inverseHistory=new EditHistory(50);let inverseRevision=0;
 let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={},xmpCurves={},draftRevision=0,authoredDraft=null,authoredChanges={},authoredRevision=0,authoredShape=null;
 const authoredHistory=new EditHistory(50);let authoredTimer,authoredInFlight=false,authoredQueued=false;
 let favorites=new Set();let localCategories=[],manageId=null;let duplicateId=null,duplicateAfter=null;let groupAfter=null;let visualIds=[],localThumbPage=0,visualRevision=0;const batchIds=new Set();let adapterReport=null;let nikonEdits={parameters:{},colors:{}};let nikonBatch=null,nikonCurvePoints=[];
 try{favorites=new Set(JSON.parse(localStorage.getItem("favorites")||"[]"));}catch{}
 function status(s){$("status").textContent=s}
 function edit(){return {recipe_id:selected,strength:Number($("strength").value)/100,interpolation:$("interpolation").value}}
-function controls(){$("adapterInspect").disabled=busy;const adapterReady=!!adapterReport&&$("adapterConsent").checked;$("adapterPreview").disabled=busy||!session||!adapterReady;$("adapterCube").disabled=busy||!adapterReady;$("adapterXmp").disabled=busy||!adapterReady||!adapterReport?.can_export_xmp;$("adapterJson").disabled=busy||!adapterReady;$("adapterSave").disabled=busy||!adapterReady;$("adapterNative").disabled=busy||!adapterReady||!["NP3","NCP"].includes(adapterReport?.source_format);$("nikonApply").disabled=busy||adapterReport?.detail?.semantic_status!=="flexible_color";$("nikonReverse").disabled=busy||!adapterReady||adapterReport?.detail?.semantic_status!=="flexible_color";$("nikonCurveApply").disabled=busy||!$("nikonCurveConsent").checked||nikonCurvePoints.length<2;$("nikonBatchScan").disabled=busy;$("nikonBatchSave").disabled=busy||!nikonBatch?.accepted||!$("nikonBatchConsent").checked;$("batchExport").disabled=busy||!nikonBatch?.accepted||!$("nikonBatchConsent").checked;$("adapterHistory").disabled=busy||!selected.startsWith("local:");for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localIndex").disabled=busy;$("localGroups").disabled=busy;$("localGroupsMore").disabled=busy||!groupAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId;$("batchApply").disabled=busy||!batchIds.size;$("batchAll").disabled=busy||!filteredLocal().length;$("batchClear").disabled=busy||!batchIds.size;$("visualAdd").disabled=busy||visualIds.length>=6||visualIds.includes(selected);$("visualRender").disabled=busy||!session||!visualIds.length;$("visualClear").disabled=busy||!visualIds.length;$("localThumbs").disabled=busy||!session||!filteredLocal().length;$("localThumbPrev").disabled=busy||!session||localThumbPage===0;$("localThumbNext").disabled=busy||!session||(localThumbPage+1)*12>=filteredLocal().length}
+function controls(){if(typeof assetControls==='function')assetControls();if(typeof inverseEnabled==='function')inverseEnabled();$("adapterInspect").disabled=busy;const adapterReady=!!adapterReport&&$("adapterConsent").checked;$("adapterPreview").disabled=busy||!session||!adapterReady;$("adapterCube").disabled=busy||!adapterReady;$("adapterXmp").disabled=busy||!adapterReady||!adapterReport?.can_export_xmp;$("adapterJson").disabled=busy||!adapterReady;$("adapterSave").disabled=busy||!adapterReady;$("adapterNative").disabled=busy||!adapterReady||!["NP3","NCP"].includes(adapterReport?.source_format);$("nikonApply").disabled=busy||adapterReport?.detail?.semantic_status!=="flexible_color";$("nikonReverse").disabled=busy||!adapterReady||adapterReport?.detail?.semantic_status!=="flexible_color";$("nikonCurveApply").disabled=busy||!$("nikonCurveConsent").checked||nikonCurvePoints.length<2;$("nikonBatchScan").disabled=busy;$("nikonBatchSave").disabled=busy||!nikonBatch?.accepted||!$("nikonBatchConsent").checked;$("batchExport").disabled=busy||!nikonBatch?.accepted||!$("nikonBatchConsent").checked;$("adapterHistory").disabled=busy||!selected.startsWith("local:");for(const id of ["open","openRaw","save","sidecar","loadSidecar","cubeImport","haldImport","thumbs","xmpImport"])$(id).disabled=busy||(!["open","openRaw","cubeImport","haldImport","xmpImport"].includes(id)&&!session)||(id==="sidecar"&&selected.startsWith("local:"));$("xmpHistory").disabled=busy||!selected.startsWith("local:");$("xmpConfirm").disabled=busy||!pendingXmp?.report.mapped.length||!$("xmpConsent").checked;$("xmpCancel").disabled=busy;$("xmpPreview").disabled=busy||!session||!pendingXmp?.report.mapped.length;$("xmpReset").disabled=busy||!pendingXmp;$("recipeNeutral").disabled=busy;$("recipeDerive").disabled=busy||selected.startsWith("local:");$("recipeHistory").disabled=busy||!selected.startsWith("local:");$("recipePreview").disabled=busy||!session||!authoredDraft;$("recipeSave").disabled=busy||!authoredDraft;$("recipeReset").disabled=busy||!authoredDraft;$("recipeClose").disabled=busy;$("recipeImport").disabled=busy;$("recipeExportJson").disabled=busy||!authoredDraft;$("recipeExportCube").disabled=busy||!authoredDraft;$("recipeUndo").disabled=busy||!authoredDraft||!authoredHistory.past.length;$("recipeRedo").disabled=busy||!authoredDraft||!authoredHistory.future.length;$("localManage").disabled=busy||!selected.startsWith("local:");$("localCompare").disabled=busy||!selected.startsWith("local:");$("localCompareMore").disabled=busy||!duplicateAfter;$("localIndex").disabled=busy;$("localGroups").disabled=busy;$("localGroupsMore").disabled=busy||!groupAfter;$("localBackup").disabled=busy;$("localRestore").disabled=busy||!$("localRestoreConsent").checked;$("localMetaSave").disabled=busy||!manageId;$("batchApply").disabled=busy||!batchIds.size;$("batchAll").disabled=busy||!filteredLocal().length;$("batchClear").disabled=busy||!batchIds.size;$("visualAdd").disabled=busy||visualIds.length>=6||visualIds.includes(selected);$("visualRender").disabled=busy||!session||!visualIds.length;$("visualClear").disabled=busy||!visualIds.length;$("localThumbs").disabled=busy||!session||!filteredLocal().length;$("localThumbPrev").disabled=busy||!session||localThumbPage===0;$("localThumbNext").disabled=busy||!session||(localThumbPage+1)*12>=filteredLocal().length}
 function filteredRecipes(){const q=$("search").value.trim().toLowerCase();return recipes.filter(r=>(!$("favorites").checked||favorites.has(r.id))&&(r.id.toLowerCase().includes(q)||r.name_zh.includes(q)))}
 function list(){
  const q=$("search").value.trim().toLowerCase();$("recipes").replaceChildren();
@@ -417,3 +420,143 @@ function renderDictionary(){
 }
 $("paramSearch").oninput=renderDictionary;$("paramFormat").onchange=renderDictionary;
 $("paramLoad").onclick=()=>exclusive(async()=>{const r=await invoke("parameter_dictionary");dictionaryRows=r.entries;renderDictionary()});
+
+function inverseEnabled(){$("inverseAssetSave").disabled=busy||!inverseSession?.linked_native;for(const id of ['nativeArchiveSave','nativeArchiveRestore','nativeArchiveRepack'])$(id).disabled=busy||!$('nativeArchiveConsent').checked;$("inverseProfileInspect").disabled=busy;$("inverseProfileExport").disabled=busy||!inverseSession||!$("inverseProfileConsent").checked;const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
+function inverseRecord(){
+ if(!inverseSession)return;
+ inverseHistory.record({parameters:inverseParams,strength:Number($("inverseStrength").value)});
+ inverseXmpReview=null;$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";inverseRevision++;$("inverseImage").removeAttribute("src");inverseEnabled();
+}
+function inverseRestore(s){
+ if(!s)return;inverseParams=structuredClone(s.parameters);$("inverseStrength").value=s.strength;$("inverseAmount").textContent=s.strength+"%";inverseFields();
+ inverseRevision++;$("inverseImage").removeAttribute("src");inverseEnabled();
+}
+function inverseFields(){
+ const root=$("inverseFields");root.replaceChildren();
+ if(!inverseParams)return;
+ const p=inverseParams;
+ function field(parent,name,value,min,max,step,set){
+  const label=document.createElement("label"),input=document.createElement("input");
+  label.textContent=name+" ";input.type="number";input.min=min;input.max=max;input.step=step;input.value=value;
+  input.onchange=()=>{const n=input.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max){set(n);value=n;inverseRecord();}else input.value=value;};
+  label.append(input);parent.append(label);return input;
+ }
+ for(const [k,n,min,max,step] of [["exposure","曝光 EV",-2,2,.01],["contrast","对比度",.2,2,.01],["saturation","饱和度",0,2,.01],["lift","黑位",0,.25,.005]])field(root,n,p[k],min,max,step,v=>p[k]=v);
+ for(const [k,n,min,max] of [["gain","RGB 增益",.5,1.5],["shadows","阴影",-.2,.2],["highlights","高光",-.2,.2]])for(let i=0;i<3;i++)field(root,n+" "+"RGB"[i],p[k][i],min,max,.005,v=>p[k][i]=v);
+ for(const [k,n] of [["all","主曲线"],["r","红色曲线"],["g","绿色曲线"],["b","蓝色曲线"]]){
+  const d=document.createElement("details"),s=document.createElement("summary");s.textContent=n;d.append(s);root.append(d);
+  const points=p.curves[k]??[[0,0],[.25,.25],[.5,.5],[.75,.75],[1,1]];
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 200 140");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label",n+" 可拖动曲线");
+  const shape=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [key,val] of Object.entries(attrs))el.setAttribute(key,val);svg.append(el);return el;};
+  shape("rect",{x:10,y:10,width:180,height:120,fill:"none",stroke:"currentColor",opacity:.35});
+  for(const t of [.25,.5,.75]){shape("line",{x1:10+t*180,y1:10,x2:10+t*180,y2:130,stroke:"currentColor",opacity:.13});shape("line",{x1:10,y1:130-t*120,x2:190,y2:130-t*120,stroke:"currentColor",opacity:.13});}
+  shape("line",{x1:10,y1:130,x2:190,y2:10,stroke:"currentColor",opacity:.3,"stroke-dasharray":"3 3"});
+  const color={all:"currentColor",r:"#d85353",g:"#30a46c",b:"#477dd8"}[k];
+  const line=shape("polyline",{fill:"none",stroke:color,"stroke-width":2});
+  const dots=points.map(([x,y],i)=>shape("circle",{cx:10+180*x,cy:130-120*y,r:i===0||i===points.length-1?3:5,fill:color}));
+  const inputs=[];
+  function redraw(){const pp=p.curves[k]??points;line.setAttribute("points",pp.map(([x,y])=>(10+180*x)+","+(130-120*y)).join(" "));pp.forEach(([,y],i)=>dots[i].setAttribute("cy",130-120*y));}
+  function setPoint(i,v){p.curves[k]??=structuredClone(points);p.curves[k][i][1]=v;redraw();}
+  d.append(svg);
+  for(let i=1;i<points.length-1;i++){
+    inputs[i]=field(d,"节点 "+points[i][0],points[i][1],0,1,.005,v=>setPoint(i,v));
+    let active=null,initial=0;
+    const dot=dots[i];dot.setAttribute("class","inverse-curve-node");
+    dot.addEventListener("pointerdown",e=>{if(busy||active!==null)return;active=e.pointerId;initial=(p.curves[k]??points)[i][1];dot.setPointerCapture(active);e.preventDefault();});
+    dot.addEventListener("pointermove",e=>{if(active!==e.pointerId)return;const matrix=svg.getScreenCTM();if(!matrix)return;const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());const v=Math.round(Math.min(1,Math.max(0,(130-pos.y)/120))*1000)/1000;setPoint(i,v);inputs[i].value=v;$("inverseImage").removeAttribute("src");});
+    dot.addEventListener("pointerup",e=>{if(active!==e.pointerId)return;active=null;inverseRecord();});
+    dot.addEventListener("pointercancel",e=>{if(active!==e.pointerId)return;active=null;setPoint(i,initial);inputs[i].value=initial;});
+  }
+  redraw();
+ }
+ for(let i=0;i<p.hsl.length;i++){
+  const h=p.hsl[i],d=document.createElement("details"),s=document.createElement("summary");s.textContent="HSL "+h.center+"°";d.append(s);root.append(d);
+  for(const [k,n,min,max,step] of [["hue","色相",-45,45,.5],["saturation","饱和度",-1,1,.01],["lightness","明度",-.3,.3,.005]])field(d,n,h[k],min,max,step,v=>h[k]=v);
+ }
+}
+function inverseInstall(r){if(!r)return;inverseSession=r;inverseParams=structuredClone(r.parameters);$("inverseStrength").value=(r.strength??1)*100;$("inverseAmount").textContent=$("inverseStrength").value+"%";$("inverseImage").removeAttribute("src");$("inverseStatus").textContent=Number.isFinite(r.metrics?.pure_rmse)?"拟合完成 · RGB RMSE "+r.metrics.pure_rmse.toFixed(6)+" → "+r.metrics.compensated_rmse.toFixed(6):r.linked_native?"原生关联资产校验通过 · 已恢复编辑":"PTRFIT02 校验通过 · 已恢复参数";$("inverseConversionAudit").textContent=r.metrics?.native_conversion?JSON.stringify(r.metrics.native_conversion,null,2):"";inverseHistory.reset({parameters:inverseParams,strength:Number($("inverseStrength").value)});inverseRevision++;inverseFields();inverseEnabled();}
+function inverseArgs(){return {token:inverseSession.token,parameters:structuredClone(inverseParams),residualStrength:Number($("inverseStrength").value)/100};}
+function inverseRun(fn){return exclusive(async()=>{try{await fn();}catch(e){$("inverseStatus").textContent=String(e);throw e;}});}
+$("inverseConsent").onchange=inverseEnabled;
+$("inverseStrength").oninput=()=>{$("inverseAmount").textContent=$("inverseStrength").value+"%";$("inverseImage").removeAttribute("src");};
+$("inverseStrength").onchange=inverseRecord;
+$("inverseBegin").onclick=()=>inverseRun(async()=>inverseInstall(await invoke("begin_inverse_fit",{size:Number($("inverseSize").value),confirmedSrgb:$("inverseConsent").checked,confirmedNativeConversion:$("inverseNativeConsent").checked})));
+$("inverseOpen").onclick=()=>inverseRun(async()=>inverseInstall(await invoke("open_inverse_fit")));
+$("inverseReset").onclick=()=>{if(inverseSession){inverseParams=structuredClone(inverseSession.parameters);inverseFields();inverseRecord();}};
+$("inverseUndo").onclick=()=>inverseRestore(inverseHistory.undo());$("inverseRedo").onclick=()=>inverseRestore(inverseHistory.redo());
+$("inversePreview").onclick=()=>inverseRun(async()=>{if(!inverseSession)return;const rev=inverseRevision;const r=await invoke("preview_inverse_fit",inverseArgs());if(rev!==inverseRevision)return;$("inverseImage").src=r.url;$("inverseStatus").textContent="当前参数与残差预览（33³）";});
+function inverseExport(format){return inverseRun(async()=>{if(!inverseSession)return;const ok=await invoke("export_inverse_fit",{...inverseArgs(),format,size:Number($("inverseSize").value)});$("inverseStatus").textContent=ok?"导出成功":"取消导出";});}
+$("inverseSave").onclick=()=>inverseExport("ptrfit");$("inverseCube").onclick=()=>inverseExport("cube");
+inverseEnabled();
+
+$("inverseXmpConsent").onchange=inverseEnabled;
+$("inverseXmpReview").onclick=()=>inverseRun(async()=>{
+ const rev=inverseRevision;const r=await invoke("review_inverse_xmp",inverseArgs());
+ if(rev!==inverseRevision)return;inverseXmpReview={revision:rev,digest:r.digest};$("inverseXmpConsent").checked=false;
+ const a=r.audit,m=a[a.selected];$("inverseXmpAudit").textContent="选中方案："+a.selected+"\nRGB RMSE: "+m.rgb_rmse.toFixed(6)+"\n平均 ΔE00: "+m.delta_e_mean.toFixed(4)+"\nP95 ΔE00: "+m.delta_e_p95.toFixed(4)+"\n"+[...a.losses,...a.export.losses].join("\n");inverseEnabled();
+});
+function inverseXmpExport(format){return inverseRun(async()=>{
+ if(!inverseXmpReview||inverseXmpReview.revision!==inverseRevision||!$("inverseXmpConsent").checked)return;
+ const ok=await invoke("export_inverse_xmp",{...inverseArgs(),digest:inverseXmpReview.digest,confirmed:true,format});
+ $("inverseStatus").textContent=ok?"近似转换文件已另存":"取消导出";
+});}
+$("inverseXmpSave").onclick=()=>inverseXmpExport("xmp");$("inverseXmpReport").onclick=()=>inverseXmpExport("json");
+
+$("inverseProfileConsent").onchange=inverseEnabled;
+$("inverseProfileInspect").onclick=()=>inverseRun(async()=>{
+ const r=await invoke("inspect_rgb_profile");if(r)$("inverseProfileMeta").textContent=JSON.stringify(r,null,2);
+});
+$("inverseProfileExport").onclick=()=>inverseRun(async()=>{
+ if(!inverseSession||!$("inverseProfileConsent").checked)return;
+ const ok=await invoke("export_inverse_profile",{...inverseArgs(),confirmed:true});
+ $("inverseStatus").textContent=ok?"实验 Profile 已另存，需在 Adobe 软件实际验证":"取消导出";
+});
+
+$("nativeArchiveConsent").onchange=inverseEnabled;
+function nativeArchiveConvert(format){return inverseRun(async()=>{
+ const ok=await invoke("native_profile_convert",{format,confirmed:$("nativeArchiveConsent").checked});
+ $("inverseStatus").textContent=ok?"原生档案操作完成":"取消操作";
+});}
+$("nativeArchiveSave").onclick=()=>nativeArchiveConvert("ptrrgb");
+$("nativeArchiveRestore").onclick=()=>nativeArchiveConvert("original");
+$("nativeArchiveRepack").onclick=()=>nativeArchiveConvert("repack");
+
+$("inverseAssetSave").onclick=()=>inverseRun(async()=>{
+ if(!inverseSession?.linked_native)return;
+ const ok=await invoke("save_linked_asset",inverseArgs());
+ $("inverseStatus").textContent=ok?"原始 Profile 与编辑版本已关联保存":"取消保存";
+});
+
+function assetControls(){$("assetMerge").disabled=busy||!$("assetMergeConsent").checked;for(const id of ["assetImport","assetSearch","assetBackup"])$(id).disabled=busy;$("assetMore").disabled=busy||!assetAfter;}
+async function assetList(more=false){
+ if(!more){assetFilter={kind:$("assetKind").value,query:$("assetQuery").value.trim()};assetAfter=null;$("assetRows").replaceChildren();}
+ if(!assetFilter)return;
+ const p=await invoke("list_assets",{...assetFilter,after:more?(assetAfter||""):""});
+ assetAfter=p.next;$("assetStatus").textContent="匹配资产 "+p.total+" 条";
+ for(const a of p.rows){
+  const d=document.createElement("details"),s=document.createElement("summary"),pre=document.createElement("pre"),btn=document.createElement("button"),rel=document.createElement("button"),out=document.createElement("pre");
+  s.textContent=a.name+" · "+a.kind+" · "+a.bytes+" B · "+a.aliases+" 名称";
+  pre.textContent=JSON.stringify({id:a.id,metadata:a.metadata},null,2);btn.textContent="另存原始资产";rel.textContent="查看来源关系";
+  btn.onclick=()=>exclusive(async()=>{const ok=await invoke("export_asset",{id:a.id});$("assetStatus").textContent=ok?"原始文件已另存":"取消保存"});
+  rel.onclick=()=>exclusive(async()=>{out.textContent=JSON.stringify(await invoke("asset_relations",{id:a.id}),null,2)});
+  d.append(s,pre,btn,rel,out);$("assetRows").append(d);
+ }
+ assetControls();
+}
+$("assetSearch").onclick=()=>exclusive(()=>assetList());
+$("assetMore").onclick=()=>exclusive(()=>assetList(true));
+$("assetImport").onclick=()=>exclusive(async()=>{
+ const r=await invoke("import_assets");if(r.cancelled)return;
+ await assetList();$("assetStatus").textContent="导入 "+r.accepted.length+" · 新增 "+r.accepted.filter(x=>x.inserted).length+" · 失败 "+r.failed.length;
+ for(const f of r.failed){const p=document.createElement("p");p.textContent=f.name+"："+f.error;$("assetRows").prepend(p)}
+});
+
+$("assetMergeConsent").onchange=assetControls;
+$("assetBackup").onclick=()=>exclusive(async()=>{
+ const r=await invoke("backup_assets");if(r)$("assetBackupReport").textContent=JSON.stringify(r,null,2);
+});
+$("assetMerge").onclick=()=>exclusive(async()=>{
+ const r=await invoke("merge_assets",{confirmed:$("assetMergeConsent").checked});
+ if(r){$("assetMergeConsent").checked=false;$("assetBackupReport").textContent=JSON.stringify(r,null,2);await assetList();}
+});

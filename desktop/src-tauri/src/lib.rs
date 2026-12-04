@@ -7,6 +7,7 @@ use sha2::{Sha256,Digest};
 use image_core::{Options,Interpolation};
 pub mod catalog;
 pub mod local_store;
+pub mod asset_library;
 pub mod xmp_import;
 pub mod recipe_editor;
 pub mod template_adapter;

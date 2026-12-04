@@ -393,4 +393,16 @@ $("nikonRobustness").onclick=()=>run(async()=>{
  calibrationTable(["扰动","训练 ΔE00 前/后","扰动留出 前/后","干净留出 前/后","最大系数范围误差"],r.cases.map(v=>[v.disturbance,v.training_before.toFixed(5)+" → "+v.training_after.toFixed(5),v.observed_holdout_before.toFixed(5)+" → "+v.observed_holdout_after.toFixed(5),v.clean_holdout_before.toFixed(5)+" → "+v.clean_holdout_after.toFixed(5),(100*v.max_normalized_coefficient_error).toFixed(3)+"%"]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("三组确定性合成扰动实验完成 · 非原厂噪声标定")
 });
+
+$("nikonExtendedResponse").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_extended_response");calibrationTable(["系数","默认","下界","上界","端点 RMS"],r.rows.map(v=>[v.field,v.default,v.bounds[0],v.bounds[1],v.endpoint_rms.toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("扩展响应 "+r.responsive+"/"+r.fields+" · 合成测试")
+});
+async function extendedFit(huber){
+ const r=await invoke("nikon_extended_fit",{huber});if(!r){status("已取消扩展拟合");return}
+ const p=r.report;calibrationTable(["数据集","默认平均 ΔE00","候选平均 ΔE00"],[["训练",p.training_before.toFixed(5),p.training_after.toFixed(5)],["留出",p.holdout_before.toFixed(5),p.holdout_after.toFixed(5)]]);
+ $("nikonCalibrationResult").textContent=JSON.stringify(p,null,2);status("扩展拟合 "+p.training_evaluations+" 次 · "+(huber?"Huber":"均值")+" · 候选未启用")
+}
+$("nikonExtendedFit").onclick=()=>run(()=>extendedFit(false));
+$("nikonExtendedHuber").onclick=()=>run(()=>extendedFit(true));
 controls();

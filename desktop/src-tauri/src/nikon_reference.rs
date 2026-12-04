@@ -401,6 +401,73 @@ pub fn synthetic_robustness()->Result<Value>{
  Ok(json!({"schema_version":"nikon-synthetic-robustness-v1","cases":cases,"case_count":3,"noise_units":"encoded sRGB 8-bit code values","seed_policy":"0x4e494b4f + split*4 + preset index; deterministic LCG","applied":false,"warning":"Synthetic quantization and uniform disturbances, not Nikon sensor noise, JPEG artifacts or actual camera calibration. Each case fits disturbed training references only. Both observed and untouched clean holdout are evaluated after search."}))
 }
 
+
+use crate::nikon_direct::ExtendedCoefficients;
+/// A loss alternative for regional outliers. This is Huber on nonnegative
+/// patch Delta E00, not a different color-difference formula.
+fn region_loss(values:&[f64],huber:Option<f64>)->Result<f64>{
+ if values.is_empty()||values.iter().any(|x|!x.is_finite()||*x<0.)||huber.is_some_and(|k|!k.is_finite()||k<=0.){return Err("invalid region loss".into());}
+ Ok(values.iter().map(|&x|match huber{None=>x,Some(k) if x<=k=>0.5*x*x/k,Some(k)=>x-0.5*k}).sum::<f64>()/values.len()as f64)
+}
+fn extended_objective(data:&[Loaded],cfg:ExtendedCoefficients,huber:Option<f64>)->Result<f64>{
+ if data.is_empty(){return Err("empty extended dataset".into());}
+ let mut sum=0.;
+ for d in data{
+  let(cube,_)=crate::nikon_direct::prepare_extended(&d.preset,33,cfg)?;
+  let local=crate::catalog::parse_local(&cube,"extended","cube")?;
+  let edit=crate::Edit{recipe_id:local.info.id.clone(),strength:1.,interpolation:"tetrahedral".into()};
+  let im=crate::apply_selected(d.source.image.clone(),&edit,Some(&local))?;
+  let values=d.manifest.regions.iter().map(|roi|measure(&im,&d.reference.image,roi)?.get("patch_mean_delta_e00_d65").and_then(Value::as_f64).ok_or("missing patch delta E00".into())).collect::<Result<Vec<_>>>()?;
+  sum+=region_loss(&values,huber)?;
+ }
+ Ok(sum/data.len()as f64)
+}
+fn extended_search(mut score:impl FnMut(ExtendedCoefficients)->Result<f64>)->Result<(ExtendedCoefficients,f64,f64,Vec<Value>)>{
+ let mut best=ExtendedCoefficients::default();let initial=score(best)?;
+ if !initial.is_finite(){return Err("nonfinite extended objective".into());}
+ let mut loss=initial;let mut trace=vec![json!({"coefficients":best,"loss":loss,"accepted":true})];
+ for round in 0..3{for i in 0..13{
+  let start=best.values();let(lo,hi)=ExtendedCoefficients::BOUNDS[i];let step=(hi-lo)/4./2_f64.powi(round);
+  for sign in [-1.,1.]{let mut v=start;v[i]=(v[i]+sign*step).clamp(lo,hi);
+   if v[i]==start[i]{continue;}
+   let cfg=ExtendedCoefficients::from_values(v)?;let candidate=score(cfg)?;
+   if !candidate.is_finite(){return Err("nonfinite extended candidate".into());}
+   let accepted=candidate+1e-12<loss;if accepted{best=cfg;loss=candidate;}
+   trace.push(json!({"round":round+1,"field":ExtendedCoefficients::NAMES[i],"coefficients":cfg,"loss":candidate,"accepted":accepted}));
+  }
+ }}
+ Ok((best,initial,loss,trace))
+}
+/// Separate V2 experimental fitter. Never activate the candidate or mutate V1.
+pub fn fit_extended(path:&Path,huber:bool)->Result<Value>{
+ let(train,hold,manifest_sha)=fit_load(path)?;
+ let k=if huber{Some(1.)}else{None};
+ let(candidate,loss_before,loss_after,trace)=extended_search(|c|extended_objective(&train,c,k))?;
+ let default=ExtendedCoefficients::default();
+ let train_before=extended_objective(&train,default,None)?;let train_after=extended_objective(&train,candidate,None)?;
+ let hold_before=extended_objective(&hold,default,None)?;let hold_after=extended_objective(&hold,candidate,None)?;
+ let ids=|v:&[Loaded]|v.iter().map(|d|json!({"dataset_id":d.manifest.dataset_id,"manifest_sha256":d.manifest_sha,"source_sha256":d.manifest.source.sha256,"reference_sha256":d.manifest.reference.sha256,"preset_sha256":d.manifest.preset.sha256,"reference_origin":d.manifest.reference_origin})).collect::<Vec<_>>();
+ Ok(json!({"schema_version":"nikon-extended-fit-report-v1","renderer":"nikon-direct-display-configured-v2","fit_manifest_sha256":manifest_sha,"training":ids(&train),"holdout":ids(&hold),"objective":if huber{"equal dataset mean of scaled Huber patch Delta E00 (k=1)"}else{"equal dataset mean patch Delta E00"},"huber_k":k,"loss_before":loss_before,"loss_after":loss_after,"training_before":train_before,"training_after":train_after,"holdout_before":hold_before,"holdout_after":hold_after,"fields":ExtendedCoefficients::NAMES,"bounds":ExtendedCoefficients::BOUNDS,"candidate_coefficients":candidate,"candidate_sha256":format!("{:x}",Sha256::digest(serde_json::to_vec(&candidate).map_err(err)?)),"training_evaluations":trace.len(),"trace":trace,"applied":false,"warning":"Experimental 13-coefficient global display model, holdout excluded from search. Huber minimizes a different loss; compare candidates using common untransformed mean Delta E00. No Nikon calibration or automatic activation."}))
+}
+pub fn extended_coefficient_audit()->Result<Value>{
+ use nikon_core::{Container,Record};
+ let mut rows=Vec::new();let defaults=ExtendedCoefficients::default().values();
+ for i in 0..13{
+  let mut records=vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Extended test".to_vec()},Record{tag:0x300,payload:vec![0,32]}];
+  for tag in [0x1900,0x1a00,0x1b00,0x1c00,0x1d00,0x1e00]{records.push(Record{tag,payload:vec![168,1]});}
+  let mut h=vec![128;28];for k in 0..24{h[k]=if k%3==0{158}else{168};}records.push(Record{tag:0x1f00,payload:h});
+  let mut g=vec![128;20];for (j,hue) in [40u16,150,250].into_iter().enumerate(){g[j*4]=(hue>>8)as u8;g[j*4+1]=hue as u8;g[j*4+2]=168;g[j*4+3]=158;}g[16]=188;g[18]=158;records.push(Record{tag:0x2000,payload:g});
+  let preset=Container{records}.serialize()?;
+  let mut a=defaults;let mut b=defaults;a[i]=ExtendedCoefficients::BOUNDS[i].0;b[i]=ExtendedCoefficients::BOUNDS[i].1;
+  let(ca,_)=crate::nikon_direct::prepare_extended(&preset,17,ExtendedCoefficients::from_values(a)?)?;
+  let(cb,_)=crate::nikon_direct::prepare_extended(&preset,17,ExtendedCoefficients::from_values(b)?)?;
+  let la=crate::catalog::parse_local(&ca,"low","cube")?.lut;let lb=crate::catalog::parse_local(&cb,"high","cube")?.lut;
+  let mut sq=0.;let mut n=0usize;for (x,y) in la.samples().iter().zip(lb.samples()){for j in 0..3{sq+=(f64::from(x[j])-f64::from(y[j])).powi(2);n+=1;}}
+  rows.push(json!({"field":ExtendedCoefficients::NAMES[i],"default":defaults[i],"bounds":ExtendedCoefficients::BOUNDS[i],"endpoint_rms":(sq/n as f64).sqrt(),"samples":n}));
+ }
+ Ok(json!({"schema_version":"nikon-extended-response-v1","fields":13,"evaluations":26,"responsive":rows.iter().filter(|x|x["endpoint_rms"].as_f64().unwrap_or(0.)>0.).count(),"rows":rows,"warning":"Synthetic endpoint response, not independent identifiability or real calibration."}))
+}
+
 /// Standalone candidate configuration; digest binds exactly the serialized
 /// typed coefficients, not a claim that the source report is authentic.
 #[derive(Debug,Clone,Serialize,Deserialize)]
@@ -492,6 +559,18 @@ pub fn compare_config(manifest:&Path,config:&CalibrationConfig)->Result<Value>{
   assert!(c["training_evaluations"].as_u64().unwrap()<=49);
   println!("Nikon robustness case: {}",json!({"disturbance":c["disturbance"],"training_before":c["training_before"],"training_after":c["training_after"],"observed_holdout_before":c["observed_holdout_before"],"observed_holdout_after":c["observed_holdout_after"],"clean_holdout_before":c["clean_holdout_before"],"clean_holdout_after":c["clean_holdout_after"],"max_normalized_coefficient_error":c["max_normalized_coefficient_error"],"training_evaluations":c["training_evaluations"],"coefficients":c["coefficients"],"rank":c["rank"]}));
  }
+ }
+ #[test]fn extended_search_and_huber_math(){
+ let target=ExtendedCoefficients{shadows:0.001125,grade_brightness:0.0017,..ExtendedCoefficients::default()};
+ let(_,before,after,trace)=extended_search(|x|Ok(x.values().iter().zip(target.values()).map(|(a,b)|(a-b).powi(2)).sum())).unwrap();
+ assert!(after<before);assert!(trace.len()<=79);
+ assert_eq!(region_loss(&[0.,1.,10.],None).unwrap(),11./3.);
+ assert!((region_loss(&[0.,1.,10.],Some(1.)).unwrap()-10./3.).abs()<1e-12);
+ assert!(region_loss(&[1.],Some(0.)).is_err());
+ }
+ #[test]fn extended_endpoint_response(){
+ let r=extended_coefficient_audit().unwrap();assert_eq!(r["fields"],13);assert_eq!(r["responsive"],13);assert_eq!(r["evaluations"],26);
+ println!("Nikon extended endpoint response: {}",r);
  }
  #[test]fn configuration_digest_and_bounds(){
  let coeff=Coefficients::default();

@@ -96,7 +96,7 @@ impl Store{
   const VERSION:&str="nikon-swatch-v1/nikon-xmp-display-approx-v1";
   let mut rows=Vec::new();
   for id in ids{
-   let result=(||{
+   let result:Result<Value>=(|| -> Result<Value>{
     let(name,bytes)=self.get(id)?;
     if let Some(url)=self.conn.query_row("SELECT url FROM nikon_thumbnail_cache WHERE sha256=?1 AND algorithm=?2",params![id,VERSION],|r|r.get::<_,String>(0)).optional().map_err(err)?{
      if url.starts_with("data:image/png;base64,")&&url.len()<200_000{return Ok(json!({"sha256":id,"name":name,"url":url,"cache_hit":true}));}

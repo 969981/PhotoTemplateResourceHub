@@ -227,8 +227,63 @@ pub fn fit(path:&Path)->Result<Value>{
  Ok(json!({"schema_version":"nikon-fit-report-v1","fit_manifest_sha256":manifest_sha,"algorithm":"bounded-coordinate-search-v1","renderer":"nikon-direct-display-configured-v1","objective":"equal dataset mean of equally weighted region patch Delta E00 D65","training":ids(&train),"holdout":ids(&hold),"default_coefficients":Coefficients::default(),"candidate_coefficients":candidate,"candidate_sha256":cfg_hash,"bounds":Coefficients::BOUNDS,"training_evaluations":trace.len(),"training_before":train_before,"training_after":train_after,"holdout_before":hold_before,"holdout_after":hold_after,"holdout_improved":hold_after+1e-12<hold_before,"trace":trace,"applied":false,"warning":"Four-coefficient exploratory fit of display-referred Flexible Color only, 33-grid global color. Holdout evaluated only after search; distinct hashes do not prove independent scenes. No spatial/RAW/profile optimization, no camera equivalence, no automatic activation."}))
 }
 
+
+/// Generated self-model benchmark, not a Nikon image or independent camera test.
+/// Two separate synthetic scenes, four one-factor presets; each coefficient
+/// is identifiable without parameter interactions in this benchmark.
+pub fn synthetic_fit_benchmark()->Result<Value>{
+ use nikon_core::{Container,Record};
+ use image::{ImageBuffer,Rgba};
+ let target=Coefficients{contrast:0.0075,saturation:0.00775,hsl_hue:0.34375,grade_chroma:0.002875};
+ let mut data=[Vec::new(),Vec::new()];
+ for split in 0..2{
+  for field in 0..4{
+   let mut records=vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Fit benchmark".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1900,payload:vec![if field==0{188}else{128},1]},Record{tag:0x1e00,payload:vec![if field==1{188}else{128},1]}];
+   let mut h=vec![128;28];if field==2{for i in 0..8{h[i*3]=168;}}
+   records.push(Record{tag:0x1f00,payload:h});
+   let mut g=vec![128;20];
+   for (i,hue) in [40u16,150,250].into_iter().enumerate(){g[4*i]=(hue>>8)as u8;g[4*i+1]=hue as u8;g[4*i+2]=if field==3{188}else{128};}
+   g[16]=178;records.push(Record{tag:0x2000,payload:g});
+   let preset=Container{records}.serialize()?;
+   // 64 distinct 8x8 flat patches, different RGB sampling grid per split.
+   let im=DynamicImage::ImageRgba16(ImageBuffer::from_fn(32,32,|x,y|{
+    let i=x/4+8*(y/4);let q=if split==0{[9000u32,24000,39500,54500]}else{[13000u32,28000,43500,59000]};
+    let r=q[(i%4)as usize];let g=q[((i/4)%4)as usize];let b=q[((i/16)%4)as usize];
+    Rgba([r as u16,g as u16,b as u16,65535])
+   }));
+   let source=color_core::normalize(im,None,color_core::Policy::AssumeSrgbIfMissing).map_err(err)?;
+   let source_sha=format!("{:x}",Sha256::digest(source.image.as_bytes()));
+   let mut regions=Vec::new();for i in 0..64{regions.push(Region{id:format!("patch-{i:02}"),x:(i%8)*4,y:(i/8)*4,width:4,height:4});}
+   let asset=|file:&str,sha256:String|Asset{file:file.into(),sha256};
+   let manifest=Manifest{schema_version:"nikon-reference-v1".into(),dataset_id:format!("synthetic-{split}-{field}"),reference_origin:"synthetic_test".into(),camera:"synthetic".into(),firmware:"none".into(),reference_software:"configured renderer".into(),capture_notes:"generated self-model benchmark".into(),source:asset("input.png",source_sha),reference:asset("reference.png","0".repeat(64)),preset:asset("preset.NP3",format!("{:x}",Sha256::digest(&preset))),width:32,height:32,assume_srgb_if_missing:true,alignment_confirmed:true,regions};
+   let mut d=Loaded{manifest,manifest_sha:String::new(),reference:color_core::Managed{image:source.image.clone(),output_icc:source.output_icc.clone(),source:"synthetic".into()},source,preset};
+   d.reference.image=configured_image(&d,target)?;
+   d.manifest.reference.sha256=format!("{:x}",Sha256::digest(d.reference.image.as_bytes()));
+   d.manifest_sha=format!("{:x}",Sha256::digest(serde_json::to_vec(&d.manifest).map_err(err)?));
+   data[split].push(d);
+  }
+ }
+ let [train,hold]=data;
+ let (candidate,before,after,trace)=search(|c|objective(&train,c))?;
+ let hold_before=objective(&hold,Coefficients::default())?;let hold_after=objective(&hold,candidate)?;
+ let truth=target.values();let found=candidate.values();let initial=Coefficients::default().values();
+ let rows:Vec<_>=["contrast","saturation","hsl_hue","grade_chroma"].into_iter().enumerate().map(|(i,key)|{
+  let span=Coefficients::BOUNDS[i].1-Coefficients::BOUNDS[i].0;
+  json!({"field":key,"target":truth[i],"initial":initial[i],"fitted":found[i],"absolute_error":(found[i]-truth[i]).abs(),"normalized_range_error":(found[i]-truth[i]).abs()/span})
+ }).collect();
+ Ok(json!({"schema_version":"nikon-synthetic-fit-v1","reference_origin":"synthetic_test","training_scenes":1,"holdout_scenes":1,"training_presets":4,"holdout_presets":4,"patches_per_image":64,"target_coefficients":target,"candidate_coefficients":candidate,"coefficients":rows,"training_before":before,"training_after":after,"holdout_before":hold_before,"holdout_after":hold_after,"training_evaluations":trace.len(),"trace":trace,"applied":false,"warning":"Generated by the same model with known coefficients, isolated factors and different synthetic RGB grids. No Nikon measurements or proof of real-world generalization."}))
+}
+
 #[cfg(test)]mod tests{
  use super::*;use image::{Rgba,ImageBuffer};
+ #[test]fn synthetic_fit_pixel_closed_loop(){
+ let report=synthetic_fit_benchmark().unwrap();
+ assert!(report["training_after"].as_f64().unwrap()<report["training_before"].as_f64().unwrap());
+ assert!(report["holdout_after"].as_f64().unwrap()<report["holdout_before"].as_f64().unwrap());
+ assert!(report["training_evaluations"].as_u64().unwrap()<=17);
+ for row in report["coefficients"].as_array().unwrap(){assert!(row["normalized_range_error"].as_f64().unwrap()<=0.1250001,"coefficient not recovered within search resolution: {row}");}
+ println!("Nikon synthetic fit benchmark: {}",json!({"training_before":report["training_before"],"training_after":report["training_after"],"holdout_before":report["holdout_before"],"holdout_after":report["holdout_after"],"training_evaluations":report["training_evaluations"],"coefficients":report["coefficients"]}));
+ }
  #[test]fn bounded_search_and_holdout_isolation(){
  let target=Coefficients{contrast:0.0075,saturation:0.007,..Coefficients::default()};
  let mut calls=0;let (c,before,after,trace)=search(|cfg|{calls+=1;Ok(cfg.values().iter().zip(target.values()).map(|(a,b)|(a-b).powi(2)).sum())}).unwrap();

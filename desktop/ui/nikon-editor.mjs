@@ -364,4 +364,10 @@ $("nikonFitReference").onclick=()=>run(async()=>{
  calibrationTable(["数据集","默认 ΔE00","候选 ΔE00"],[["训练",p.training_before.toFixed(5),p.training_after.toFixed(5)],["留出",p.holdout_before.toFixed(5),p.holdout_after.toFixed(5)]]);
  $("nikonCalibrationResult").textContent=JSON.stringify(p,null,2);status("实验拟合 "+p.training_evaluations+" 次训练评价 · "+(p.holdout_improved?"留出误差下降":"留出误差未下降")+" · 候选未应用")
 });
+
+$("nikonSyntheticFit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_synthetic_fit");
+ calibrationTable(["系数","初始","已知目标","反求候选","范围归一化误差"],r.coefficients.map(v=>[v.field,v.initial.toFixed(6),v.target.toFixed(6),v.fitted.toFixed(6),v.normalized_range_error.toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("合成闭环：训练 ΔE00 "+r.training_before.toFixed(4)+" → "+r.training_after.toFixed(4)+"；留出 "+r.holdout_before.toFixed(4)+" → "+r.holdout_after.toFixed(4)+" · 非原厂数据")
+});
 controls();

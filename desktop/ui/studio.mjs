@@ -420,7 +420,7 @@ function renderDictionary(){
 $("paramSearch").oninput=renderDictionary;$("paramFormat").onchange=renderDictionary;
 $("paramLoad").onclick=()=>exclusive(async()=>{const r=await invoke("parameter_dictionary");dictionaryRows=r.entries;renderDictionary()});
 
-function inverseEnabled(){$("inverseProfileInspect").disabled=busy;$("inverseProfileExport").disabled=busy||!inverseSession||!$("inverseProfileConsent").checked;const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
+function inverseEnabled(){for(const id of ['nativeArchiveSave','nativeArchiveRestore','nativeArchiveRepack'])$(id).disabled=busy||!$('nativeArchiveConsent').checked;$("inverseProfileInspect").disabled=busy;$("inverseProfileExport").disabled=busy||!inverseSession||!$("inverseProfileConsent").checked;const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
 function inverseRecord(){
  if(!inverseSession)return;
  inverseHistory.record({parameters:inverseParams,strength:Number($("inverseStrength").value)});
@@ -511,3 +511,12 @@ $("inverseProfileExport").onclick=()=>inverseRun(async()=>{
  const ok=await invoke("export_inverse_profile",{...inverseArgs(),confirmed:true});
  $("inverseStatus").textContent=ok?"实验 Profile 已另存，需在 Adobe 软件实际验证":"取消导出";
 });
+
+$("nativeArchiveConsent").onchange=inverseEnabled;
+function nativeArchiveConvert(format){return inverseRun(async()=>{
+ const ok=await invoke("native_profile_convert",{format,confirmed:$("nativeArchiveConsent").checked});
+ $("inverseStatus").textContent=ok?"原生档案操作完成":"取消操作";
+});}
+$("nativeArchiveSave").onclick=()=>nativeArchiveConvert("ptrrgb");
+$("nativeArchiveRestore").onclick=()=>nativeArchiveConvert("original");
+$("nativeArchiveRepack").onclick=()=>nativeArchiveConvert("repack");

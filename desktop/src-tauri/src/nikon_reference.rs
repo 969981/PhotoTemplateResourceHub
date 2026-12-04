@@ -409,14 +409,17 @@ fn region_loss(values:&[f64],huber:Option<f64>)->Result<f64>{
  if values.is_empty()||values.iter().any(|x|!x.is_finite()||*x<0.)||huber.is_some_and(|k|!k.is_finite()||k<=0.){return Err("invalid region loss".into());}
  Ok(values.iter().map(|&x|match huber{None=>x,Some(k) if x<=k=>0.5*x*x/k,Some(k)=>x-0.5*k}).sum::<f64>()/values.len()as f64)
 }
+fn extended_image(d:&Loaded,cfg:ExtendedCoefficients)->Result<DynamicImage>{
+ let(cube,_)=crate::nikon_direct::prepare_extended(&d.preset,33,cfg)?;
+ let local=crate::catalog::parse_local(&cube,"extended","cube")?;
+ let edit=crate::Edit{recipe_id:local.info.id.clone(),strength:1.,interpolation:"tetrahedral".into()};
+ crate::apply_selected(d.source.image.clone(),&edit,Some(&local))
+}
 fn extended_objective(data:&[Loaded],cfg:ExtendedCoefficients,huber:Option<f64>)->Result<f64>{
  if data.is_empty(){return Err("empty extended dataset".into());}
  let mut sum=0.;
  for d in data{
-  let(cube,_)=crate::nikon_direct::prepare_extended(&d.preset,33,cfg)?;
-  let local=crate::catalog::parse_local(&cube,"extended","cube")?;
-  let edit=crate::Edit{recipe_id:local.info.id.clone(),strength:1.,interpolation:"tetrahedral".into()};
-  let im=crate::apply_selected(d.source.image.clone(),&edit,Some(&local))?;
+  let im=extended_image(d,cfg)?;
   let values=d.manifest.regions.iter().map(|roi|measure(&im,&d.reference.image,roi)?.get("patch_mean_delta_e00_d65").and_then(Value::as_f64).ok_or("missing patch delta E00".into())).collect::<Result<Vec<_>>>()?;
   sum+=region_loss(&values,huber)?;
  }
@@ -466,6 +469,94 @@ pub fn extended_coefficient_audit()->Result<Value>{
   rows.push(json!({"field":ExtendedCoefficients::NAMES[i],"default":defaults[i],"bounds":ExtendedCoefficients::BOUNDS[i],"endpoint_rms":(sq/n as f64).sqrt(),"samples":n}));
  }
  Ok(json!({"schema_version":"nikon-extended-response-v1","fields":13,"evaluations":26,"responsive":rows.iter().filter(|x|x["endpoint_rms"].as_f64().unwrap_or(0.)>0.).count(),"rows":rows,"warning":"Synthetic endpoint response, not independent identifiability or real calibration."}))
+}
+
+
+/// A deliberately diverse set of four mixed presets with distinct color
+/// grading zones, signs and tonal controls. Both synthetic scenes use the same
+/// presets and different RGB probe grids, never the same source pixels.
+fn extended_synthetic_data(target:ExtendedCoefficients)->Result<[Vec<Loaded>;2]>{
+ use nikon_core::{Container,Record};
+ use image::{ImageBuffer,Rgba};
+ let mut data=[Vec::new(),Vec::new()];
+ let global=[[42,35,-25,32,-18,25],[-38,-25,45,-20,38,-30],[25,50,15,-42,28,-35],[-25,18,-42,48,-30,42]];
+ let color=[[35,-25,20],[-28,40,-35],[45,20,-25],[-35,-32,30]];
+ let grade=[[45,-30,20],[-35,40,-20],[30,25,-42],[-25,-40,45]];
+ let raw=|v:i32|(128+v)as u8;
+ for split in 0..2{for field in 0..4{
+  let mut records=vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Extended benchmark".to_vec()},Record{tag:0x300,payload:vec![0,32]}];
+  for (tag,v) in [0x1900,0x1e00,0x1b00,0x1a00,0x1d00,0x1c00].into_iter().zip(global[field]){records.push(Record{tag,payload:vec![raw(v),1]});}
+  let mut h=vec![128;28];for j in 0..8{for k in 0..3{h[j*3+k]=raw(color[field][k]*if (j+field)%3==0{-1}else{1});}}records.push(Record{tag:0x1f00,payload:h});
+  let mut g=vec![128;20];for j in 0..3{let hue=([40u16,150,250][j]+field as u16*23)%360;g[j*4]=(hue>>8)as u8;g[j*4+1]=hue as u8;g[j*4+2]=raw(grade[field][j]);g[j*4+3]=raw(grade[field][(j+1)%3]);}g[16]=raw([20,75,38,90][field]);g[18]=raw([35,-45,60,-25][field]);records.push(Record{tag:0x2000,payload:g});
+  let preset=Container{records}.serialize()?;
+  let im=DynamicImage::ImageRgba16(ImageBuffer::from_fn(32,32,|x,y|{
+   let i=x/4+8*(y/4);let q=if split==0{[3500u32,20000,43500,62000]}else{[8500u32,26000,38000,57000]};
+   Rgba([q[(i%4)as usize]as u16,q[((i/4)%4)as usize]as u16,q[((i/16)%4)as usize]as u16,65535])
+  }));
+  let source=color_core::normalize(im,None,color_core::Policy::AssumeSrgbIfMissing).map_err(err)?;
+  let asset=|file:&str,sha256:String|Asset{file:file.into(),sha256};
+  let regions=(0..64).map(|i|Region{id:format!("patch-{i:02}"),x:(i%8)*4,y:(i/8)*4,width:4,height:4}).collect();
+  let manifest=Manifest{schema_version:"nikon-reference-v1".into(),dataset_id:format!("extended-{split}-{field}"),reference_origin:"synthetic_test".into(),camera:"synthetic".into(),firmware:"none".into(),reference_software:"configured-v2 renderer".into(),capture_notes:"synthetic mixed 13-coefficient benchmark".into(),source:asset("input.png",format!("{:x}",Sha256::digest(source.image.as_bytes()))),reference:asset("reference.png","0".repeat(64)),preset:asset("preset.NP3",format!("{:x}",Sha256::digest(&preset))),width:32,height:32,assume_srgb_if_missing:true,alignment_confirmed:true,regions};
+  let mut d=Loaded{manifest,manifest_sha:String::new(),reference:color_core::Managed{image:source.image.clone(),output_icc:source.output_icc.clone(),source:"synthetic".into()},source,preset};
+  d.reference.image=extended_image(&d,target)?;
+  d.manifest.reference.sha256=format!("{:x}",Sha256::digest(d.reference.image.as_bytes()));
+  d.manifest_sha=format!("{:x}",Sha256::digest(serde_json::to_vec(&d.manifest).map_err(err)?));data[split].push(d);
+ }}
+ Ok(data)
+}
+fn extended_patch_vector(data:&[Loaded],cfg:ExtendedCoefficients)->Result<Vec<f64>>{
+ let mut values=Vec::new();
+ for d in data{let im=extended_image(d,cfg)?;for roi in &d.manifest.regions{
+  let m=measure(&im,&d.reference.image,roi)?;
+  for v in m["predicted_mean_srgb"].as_array().ok_or("missing patch means")?{values.push(v.as_f64().ok_or("invalid mean")?);}
+ }}
+ if values.is_empty(){return Err("empty patch vector".into());}Ok(values)
+}
+fn matrix_diagnostics(columns:&[Vec<f64>])->Result<Value>{
+ let n=columns.first().ok_or("missing columns")?.len();let m=columns.len();
+ if n==0||columns.iter().any(|v|v.len()!=n||v.iter().any(|x|!x.is_finite())){return Err("invalid response matrix".into());}
+ let gram:Vec<Vec<f64>>=(0..m).map(|i|(0..m).map(|j|columns[i].iter().zip(&columns[j]).map(|(a,b)|a*b).sum::<f64>()/n as f64).collect()).collect();
+ let rms:Vec<f64>=(0..m).map(|i|gram[i][i].sqrt()).collect();
+ let correlations:Vec<Vec<Option<f64>>>=(0..m).map(|i|(0..m).map(|j|if rms[i]>1e-12&&rms[j]>1e-12{Some((gram[i][j]/(rms[i]*rms[j])).clamp(-1.,1.))}else{None}).collect()).collect();
+ // Pivoted, twice-reorthogonalized Gram-Schmidt. Record the relative
+ // threshold and pivot sequence rather than equating rank with certainty.
+ let max=rms.iter().copied().fold(0.0f64,f64::max)*(n as f64).sqrt();let tol=max*1e-6;
+ let mut residual=columns.to_vec();let mut used=vec![false;m];let mut pivots=Vec::new();let mut norms=Vec::new();
+ for _ in 0..m{
+  let Some((index,norm))=residual.iter().enumerate().filter(|(i,_)|!used[*i]).map(|(i,v)|(i,v.iter().map(|x|x*x).sum::<f64>().sqrt())).max_by(|a,b|a.1.total_cmp(&b.1))else{break};
+  if norm<=tol||norm==0.{break;}
+  used[index]=true;pivots.push(index);norms.push(norm);
+  let q:Vec<_>=residual[index].iter().map(|x|x/norm).collect();
+  for (i,v) in residual.iter_mut().enumerate(){if used[i]{continue;}for _ in 0..2{let dot=v.iter().zip(&q).map(|(a,b)|a*b).sum::<f64>();for (a,b) in v.iter_mut().zip(&q){*a-=dot*b;}}}
+ }
+ let mut strongest=None;let mut max_abs=-1.;
+ for i in 0..m{for j in i+1..m{if let Some(v)=correlations[i][j]{if v.abs()>max_abs{max_abs=v.abs();strongest=Some(json!({"a":i,"b":j,"correlation":v}));}}}}
+ Ok(json!({"rank":pivots.len(),"columns":m,"patch_channel_samples":n,"relative_rank_tolerance":1e-6,"absolute_rank_tolerance":tol,"pivot_order":pivots,"pivot_norms":norms,"response_rms":rms,"gram":gram,"correlations":correlations,"strongest_pair":strongest}))
+}
+fn extended_identifiability(data:&[Loaded],cfg:ExtendedCoefficients)->Result<Value>{
+ let mut columns=Vec::new();
+ for i in 0..13{
+  let(lo,hi)=ExtendedCoefficients::BOUNDS[i];let span=hi-lo;
+  let mut a=cfg.values();let mut b=a;a[i]=(a[i]-span*0.01).max(lo);b[i]=(b[i]+span*0.01).min(hi);
+  let width=(b[i]-a[i])/span;if width<=0.{return Err("invalid difference width".into());}
+  let x=extended_patch_vector(data,ExtendedCoefficients::from_values(a)?)?;let y=extended_patch_vector(data,ExtendedCoefficients::from_values(b)?)?;
+  if x.len()!=y.len(){return Err("response length mismatch".into());}
+  columns.push(x.into_iter().zip(y).map(|(x,y)|(y-x)/width).collect());
+ }
+ let mut result=matrix_diagnostics(&columns)?;
+ result["fields"]=json!(ExtendedCoefficients::NAMES);result["additional_evaluations"]=json!(26);result["normalized_coordinate_step"]=json!(0.01);
+ Ok(result)
+}
+pub fn extended_synthetic_benchmark()->Result<Value>{
+ let default=ExtendedCoefficients::default();
+ let target=ExtendedCoefficients::from_values([0.0068,0.0079,0.352,0.00272,0.00121,0.00178,0.00192,0.00114,0.0076,0.0023,0.00159,0.00264,0.00413])?;
+ let [train,hold]=extended_synthetic_data(target)?;
+ let(candidate,before,after,trace)=extended_search(|c|extended_objective(&train,c,None))?;
+ let hold_before=extended_objective(&hold,default,None)?;let hold_after=extended_objective(&hold,candidate,None)?;
+ let diagnostics=extended_identifiability(&train,candidate)?;
+ let t=target.values();let c=candidate.values();let d=default.values();
+ let rows:Vec<_>=(0..13).map(|i|json!({"field":ExtendedCoefficients::NAMES[i],"default":d[i],"target":t[i],"fitted":c[i],"absolute_error":(c[i]-t[i]).abs(),"normalized_range_error":(c[i]-t[i]).abs()/(ExtendedCoefficients::BOUNDS[i].1-ExtendedCoefficients::BOUNDS[i].0)})).collect();
+ Ok(json!({"schema_version":"nikon-extended-synthetic-v1","reference_origin":"synthetic_test","training_presets":4,"holdout_presets":4,"patches_per_image":64,"training_before":before,"training_after":after,"holdout_before":hold_before,"holdout_after":hold_after,"training_evaluations":trace.len(),"coefficients":rows,"candidate_coefficients":candidate,"target_coefficients":target,"identifiability":diagnostics,"trace":trace,"applied":false,"warning":"Same-model synthetic mixed presets, not actual camera references. Local rank is tolerance- and design-dependent. No exact recovery guarantee; holdout excluded from search."}))
 }
 
 /// Standalone candidate configuration; digest binds exactly the serialized
@@ -571,6 +662,19 @@ pub fn compare_config(manifest:&Path,config:&CalibrationConfig)->Result<Value>{
  #[test]fn extended_endpoint_response(){
  let r=extended_coefficient_audit().unwrap();assert_eq!(r["fields"],13);assert_eq!(r["responsive"],13);assert_eq!(r["evaluations"],26);
  println!("Nikon extended endpoint response: {}",r);
+ }
+ #[test]fn extended_rank_diagnostic(){
+ let r=matrix_diagnostics(&[vec![1.,0.,0.],vec![0.,1.,0.],vec![2.,0.,0.],vec![0.,0.,0.]]).unwrap();
+ assert_eq!(r["rank"],2);assert_eq!(r["columns"],4);assert!(r["correlations"][3][3].is_null());assert_eq!(r["strongest_pair"]["correlation"],1.);
+ }
+ #[test]#[ignore="explicit 13-coefficient mixed pixel benchmark"]fn extended_synthetic_pixel_fit(){
+ let r=extended_synthetic_benchmark().unwrap();
+ assert!(r["training_after"].as_f64().unwrap()<r["training_before"].as_f64().unwrap());
+ assert!(r["holdout_after"].as_f64().unwrap()<r["holdout_before"].as_f64().unwrap());
+ assert!(r["training_evaluations"].as_u64().unwrap()<=79);
+ assert_eq!(r["identifiability"]["columns"],13);assert_eq!(r["identifiability"]["patch_channel_samples"],768);
+ assert!(r["identifiability"]["rank"].as_u64().unwrap()>0);assert_eq!(r["coefficients"].as_array().unwrap().len(),13);
+ println!("Nikon extended pixel fit: {}",json!({"training_before":r["training_before"],"training_after":r["training_after"],"holdout_before":r["holdout_before"],"holdout_after":r["holdout_after"],"training_evaluations":r["training_evaluations"],"coefficients":r["coefficients"],"identifiability":r["identifiability"]}));
  }
  #[test]fn configuration_digest_and_bounds(){
  let coeff=Coefficients::default();

@@ -405,4 +405,10 @@ async function extendedFit(huber){
 }
 $("nikonExtendedFit").onclick=()=>run(()=>extendedFit(false));
 $("nikonExtendedHuber").onclick=()=>run(()=>extendedFit(true));
+
+$("nikonExtendedSynthetic").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_extended_synthetic");
+ calibrationTable(["系数","默认","目标","候选","范围误差","局部响应 RMS"],r.coefficients.map((v,i)=>[v.field,v.default.toFixed(7),v.target.toFixed(7),v.fitted.toFixed(7),(100*v.normalized_range_error).toFixed(3)+"%",r.identifiability.response_rms[i].toFixed(6)]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("13 系数合成训练 ΔE00 "+r.training_before.toFixed(5)+" → "+r.training_after.toFixed(5)+" · 留出 "+r.holdout_before.toFixed(5)+" → "+r.holdout_after.toFixed(5)+" · 局部秩 "+r.identifiability.rank+"/13")
+});
 controls();

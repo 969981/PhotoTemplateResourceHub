@@ -22,7 +22,7 @@ jobs:
       - run: python desktop/make_icon.py
       - run: node --check desktop/ui/studio.mjs
       - run: node --check desktop/ui/nikon-editor.mjs
-      - run: node --test desktop/ui/nikon-color-controls.test.mjs
+      - run: node --test desktop/ui/nikon-color-controls.test.mjs desktop/ui/nikon-style-map.test.mjs
       - name: Verify Nikon frontend bindings
         shell: bash
         run: |

@@ -1,3 +1,4 @@
+import {orderedIndices,landmarkProjection,heatColor,hitCell} from "./nikon-style-map.mjs";
 import {wheelPoint,wheelValue,sliderBackground,CHANNEL_HUES} from "./nikon-color-controls.mjs";
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
@@ -108,7 +109,7 @@ $("nikonDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
 
 
 function libControls(){
- for(const el of $("nikonLibrary").querySelectorAll("button,input,select"))el.disabled=busy;
+ for(const el of $("nikonLibrary").querySelectorAll("button,input,select"))el.disabled=busy||el.dataset.locked==="1";
  $("nikonLibPrev").disabled=busy||libPage.offset===0;
  $("nikonLibNext").disabled=busy||libPage.offset+libPage.rows.length>=libPage.total;
  $("nikonLibCompare").disabled=busy||libSelected.size!==2;$("nikonSimilar").disabled=busy||libSelected.size!==1;$("nikonThumbs").disabled=busy||libSelected.size<1||libSelected.size>12;
@@ -129,7 +130,7 @@ function renderLibrary(){
  libControls();
 }
 async function libSearch(offset){libPage=await invoke("nikon_library_search",{query:$("nikonLibQuery").value,format:$("nikonLibFormat").value,favorite:$("nikonLibFav").checked,offset});renderLibrary()}
-async function libImport(folder){const r=await invoke("nikon_library_import",{folder});if(r){libReport(r);await libSearch(0);status("导入完成 · 新增 "+r.added+" / 重复 "+r.duplicates+" / 失败 "+r.failed)}}
+async function libImport(folder){const r=await invoke("nikon_library_import",{folder});if(r){clearStyleMap();libReport(r);await libSearch(0);status("导入完成 · 新增 "+r.added+" / 重复 "+r.duplicates+" / 失败 "+r.failed)}}
 $("nikonLibFiles").onclick=()=>run(()=>libImport(false));$("nikonLibFolder").onclick=()=>run(()=>libImport(true));
 $("nikonLibSearch").onclick=()=>run(()=>libSearch(0));$("nikonLibQuery").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run(()=>libSearch(0))}};
 $("nikonLibFormat").onchange=$("nikonLibFav").onchange=()=>run(()=>libSearch(0));
@@ -142,9 +143,9 @@ $("nikonLibExport").onclick=()=>run(async()=>{if(!confirm("批量转换库中已
 
 function history(redo){return run(async()=>{if(pending())throw Error("请先应用或放弃未提交参数");review=await invoke("nikon_history",{token:review.token,redo});render();status(redo?"已重做":"已撤销")})}
 $("nikonUndo").onclick=()=>history(false);$("nikonRedo").onclick=()=>history(true);
-$("nikonLibSaveVersion").onclick=()=>run(async()=>{if(pending())throw Error("请先应用未提交参数");const r=await invoke("nikon_library_save_version",{token:review.token});libReport(r);await libSearch(0);status(r.added?"已保存新版本，原始记录未修改":"相同内容已在资源库中")});
+$("nikonLibSaveVersion").onclick=()=>run(async()=>{if(pending())throw Error("请先应用未提交参数");const r=await invoke("nikon_library_save_version",{token:review.token});clearStyleMap();libReport(r);await libSearch(0);status(r.added?"已保存新版本，原始记录未修改":"相同内容已在资源库中")});
 $("nikonMetaLoad").onclick=()=>{const [id]=libSelected;const r=libPage.rows.find(x=>x.sha256===id);if(!r){status("请在当前页选择要编辑的预设");return}$("nikonCategory").value=r.category||"";$("nikonTags").value=(r.tags||[]).join(",")};
-$("nikonMetaSave").onclick=()=>run(async()=>{const [id]=libSelected;if(!libPage.rows.some(r=>r.sha256===id))throw Error("请在当前页选择要编辑的预设");const tags=$("nikonTags").value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);await invoke("nikon_library_metadata",{id,category:$("nikonCategory").value,tags});await libSearch(libPage.offset);status("分类与标签已保存")});
+$("nikonMetaSave").onclick=()=>run(async()=>{const [id]=libSelected;if(!libPage.rows.some(r=>r.sha256===id))throw Error("请在当前页选择要编辑的预设");const tags=$("nikonTags").value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);await invoke("nikon_library_metadata",{id,category:$("nikonCategory").value,tags});clearStyleMap();await libSearch(libPage.offset);status("分类与标签已保存")});
 $("nikonParents").onclick=()=>run(async()=>{const [id]=libSelected;const parents=await invoke("nikon_library_parents",{id});libReport({sha256:id,parents});status("已记录 "+parents.length+" 个直接派生来源")});
 
 
@@ -177,17 +178,98 @@ $("nikonThumbs").onclick=()=>run(async()=>{
 });
 
 
+$("nikonStyleThreshold").onchange=clearStyleMap;
 function styleThreshold(){const v=$("nikonStyleThreshold");if(!v.checkValidity()||!Number.isFinite(v.valueAsNumber))throw Error("请输入有效距离阈值");return v.valueAsNumber}
 $("nikonStyleAnalyze").onclick=()=>run(async()=>{
- const r=await invoke("nikon_style_analysis",{threshold:styleThreshold()});
+ const r=await invoke("nikon_style_analysis",{threshold:styleThreshold()});showStyleMap(r);
  const summary=$("nikonStyleSummary");summary.textContent="有效 "+r.count+"/"+r.library_count+" · 同模式对 "+r.comparable_pairs+" · 跨模式不比较 "+r.cross_mode_pairs+" · 零距离 "+r.zero_distance_pairs+" · 近似对 "+r.near_pairs+" · 分组 "+r.clusters.length+" · 缓存命中 "+r.cache_hits;
  const byId=new Map(r.entries.map(e=>[e.sha256,e]));const root=$("nikonStyleGroups");root.replaceChildren();
- for(const group of r.clusters){const el=document.createElement("figure"),title=document.createElement("figcaption"),desc=document.createElement("p");title.textContent="组 "+group.group+" · "+group.medoid_name;desc.textContent=group.members.length+" 项 · 最大距离 "+group.diameter.toFixed(5);el.append(title,desc,button("选择组内预设",()=>{libSelected.clear();for(const id of group.members)libSelected.add(id);renderLibrary()}));const names=document.createElement("details"),heading=document.createElement("summary");heading.textContent="成员";names.append(heading);for(const id of group.members){const p=document.createElement("p");p.textContent=byId.get(id)?.name||id;names.append(p)}el.append(names);root.append(el)}
+ for(const group of r.clusters){const el=document.createElement("figure"),title=document.createElement("figcaption"),desc=document.createElement("p");title.textContent="组 "+group.group+" · "+group.medoid_name;desc.textContent=group.members.length+" 项 · 最大距离 "+group.diameter.toFixed(5);el.append(title,desc,button("选择组内预设",()=>{libSelected.clear();for(const id of group.members)libSelected.add(id);renderLibrary()}));const names=document.createElement("details"),heading=document.createElement("summary");heading.textContent="成员";names.append(heading);for(const id of group.members){const p=document.createElement("p");p.textContent=byId.get(id)?.name||id;names.append(p)}el.append(names);root.append(el);groupSwatches(group,names)}
  const suggestions=$("nikonStyleSuggestions");suggestions.replaceChildren();const h=document.createElement("h4");h.textContent="人工分类辅助建议（"+r.suggestions.length+"）";suggestions.append(h);
  for(const row of r.suggestions){const p=document.createElement("p");p.textContent=row.name+" → "+row.suggested_category+" · "+row.agreeing_neighbors+"/"+row.labeled_neighbors+" 近邻支持";suggestions.append(p)}
  libReport({algorithm:r.algorithm,threshold:r.threshold,count:r.count,comparable_pairs:r.comparable_pairs,near_pairs:r.near_pairs,zero_distance_pairs:r.zero_distance_pairs,clusters:r.clusters.length,suggestions:r.suggestions,failures:r.failures,warning:r.warning});
  status("全库分析完成 · JSON 可另存完整距离矩阵")
 });
 $("nikonStyleExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_style_export",{threshold:styleThreshold()});status(ok?"已另存完整分析 JSON":"已取消导出")});
+
+
+let styleSnapshot=null,heatOrder=[],projectionHits=[];
+function clearStyleMap(){
+ styleSnapshot=null;heatOrder=[];projectionHits=[];
+ $("nikonStyleMap").hidden=true;
+ $("nikonStyleSummary").textContent="";
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();
+}
+function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
+function drawHeat(){
+ const r=styleSnapshot;if(!r)return;
+ const mode=$("nikonMapMode").value,limit=Number($("nikonHeatLimit").value);
+ heatOrder=orderedIndices(r,mode);const n=heatOrder.length,c=$("nikonHeatmap");
+ c.width=c.height=Math.max(1,n);const ctx=c.getContext("2d");if(!n)return;
+ const im=ctx.createImageData(n,n);
+ for(let row=0;row<n;row++)for(let col=0;col<n;col++){
+  const d=r.matrix[heatOrder[row]][heatOrder[col]],rgb=heatColor(d,limit),i=(row*n+col)*4;
+  im.data[i]=rgb[0];im.data[i+1]=rgb[1];im.data[i+2]=rgb[2];im.data[i+3]=255;
+ }
+ ctx.putImageData(im,0,0);
+}
+function drawProjection(){
+ const r=styleSnapshot,c=$("nikonProjection"),ctx=c.getContext("2d");ctx.clearRect(0,0,c.width,c.height);projectionHits=[];
+ const mode=$("nikonMapMode").value;
+ if(!r||!mode){$("nikonAnchors").textContent="选择一个语义模式查看投影。";return}
+ const p=landmarkProjection(r,mode);if(!p.points.length)return;
+ const pad=34,max=p.max||1,w=c.width-pad*2,h=c.height-pad*2;
+ ctx.strokeStyle="#82909d";ctx.strokeRect(pad,pad,w,h);
+ ctx.font="12px sans-serif";ctx.fillStyle="#d3dae1";ctx.fillText("0",pad-12,c.height-pad+15);ctx.fillText(max.toFixed(3),c.width-pad-36,c.height-pad+15);ctx.fillText("到 A 的距离",c.width/2-38,c.height-7);
+ ctx.save();ctx.translate(12,c.height/2+35);ctx.rotate(-Math.PI/2);ctx.fillText("到 B 的距离",0,0);ctx.restore();
+ const groupById=new Map();for(const g of r.clusters)for(const id of g.members)groupById.set(id,g.group);
+ for(const q of p.points){
+  const x=pad+q.x/max*w,y=c.height-pad-q.y/max*h,g=groupById.get(r.entries[q.index].sha256)||0;
+  ctx.fillStyle="hsl("+((g*137.508)%360)+" 70% 66%)";ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+  if(p.anchors.includes(q.index)){ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();}
+  projectionHits.push({x,y,index:q.index});
+ }
+ $("nikonAnchors").textContent="A："+r.entries[p.anchors[0]].name+" / B："+r.entries[p.anchors[1]].name+" · 最远距离 "+p.max.toFixed(5)+" · 同位置可能重叠";
+}
+function describePair(){
+ const r=styleSnapshot;if(!r)return;const a=Number($("nikonMapLeft").value),b=Number($("nikonMapRight").value);
+ if(!r.entries[a]||!r.entries[b])return;const d=r.matrix[a][b];
+ $("nikonMapDetail").textContent=r.entries[a].name+" × "+r.entries[b].name+" · "+(d===null?"跨模式不可比":"RMS 距离 "+d.toFixed(6))+(a===b?"（同一预设）":"");
+}
+function setMapMode(){
+ if(!styleSnapshot)return;drawHeat();drawProjection();
+ for(const id of ["nikonMapLeft","nikonMapRight"]){const el=$(id);el.replaceChildren();for(const i of heatOrder)mapOption(el,i,styleSnapshot.entries[i].name+" · "+styleSnapshot.entries[i].sha256.slice(0,8))}
+ if(heatOrder.length>1)$("nikonMapRight").selectedIndex=1;describePair();
+ $("nikonMapChoose").disabled=busy||!heatOrder.length;
+}
+function showStyleMap(r){
+ styleSnapshot=r;$("nikonStyleMap").hidden=!r.entries.length;if(!r.entries.length)return;
+ const mode=$("nikonMapMode");mode.replaceChildren();mapOption(mode,"","全部模式（热力图）");
+ for(const m of [...new Set(r.entries.map(e=>e.mode))].sort())mapOption(mode,m,m);
+ if(r.entries.some(e=>e.mode==="flexible_color"))mode.value="flexible_color";else mode.selectedIndex=1;
+ setMapMode();
+}
+$("nikonMapMode").onchange=setMapMode;$("nikonHeatLimit").onchange=drawHeat;
+$("nikonMapLeft").onchange=$("nikonMapRight").onchange=describePair;
+$("nikonHeatmap").onclick=e=>{
+ if(busy||!styleSnapshot)return;const b=e.currentTarget.getBoundingClientRect(),cell=hitCell(e.clientX-b.left,e.clientY-b.top,b.width,b.height,heatOrder.length);
+ if(cell){$("nikonMapLeft").value=String(heatOrder[cell[0]]);$("nikonMapRight").value=String(heatOrder[cell[1]]);describePair()}
+};
+$("nikonProjection").onclick=e=>{
+ if(busy||!projectionHits.length)return;const c=e.currentTarget,b=c.getBoundingClientRect(),x=(e.clientX-b.left)*c.width/b.width,y=(e.clientY-b.top)*c.height/b.height;
+ const q=projectionHits.map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).sort((a,b)=>a.d-b.d||a.index-b.index)[0];
+ if(q.d<15){$("nikonMapLeft").value=String(q.index);describePair()}
+};
+$("nikonMapChoose").onclick=()=>{if(busy||!styleSnapshot)return;libSelected.clear();for(const k of ["nikonMapLeft","nikonMapRight"]){const row=styleSnapshot.entries[Number($(k).value)];if(row)libSelected.add(row.sha256)}renderLibrary();status("已选择图谱中的配方")};
+function groupSwatches(group,root){
+ let offset=0;const gallery=document.createElement("div"),nav=document.createElement("div");gallery.className="nikon-photo-results";
+ const load=button("生成本页色卡",()=>run(async()=>{
+  const r=await invoke("nikon_thumbnails",{ids:group.members.slice(offset,offset+12)});gallery.replaceChildren();
+  for(const row of r.rows){const fig=document.createElement("figure"),title=document.createElement("figcaption");title.textContent=row.name||row.sha256.slice(0,12);fig.append(title);if(row.url){const im=document.createElement("img");im.src=row.url;im.alt="合成RGB色卡";fig.append(im)}else{const p=document.createElement("p");p.textContent=row.error;fig.append(p)}gallery.append(fig)}
+ }));
+ const prev=button("上一批",()=>{offset=Math.max(0,offset-12);gallery.replaceChildren();update()}),next=button("下一批",()=>{offset=Math.min(group.members.length-1,offset+12);gallery.replaceChildren();update()}),count=document.createElement("span");
+ function update(){count.textContent=(offset+1)+"–"+Math.min(offset+12,group.members.length)+" / "+group.members.length;prev.dataset.locked=offset===0?"1":"0";next.dataset.locked=offset+12>=group.members.length?"1":"0";libControls()}
+ nav.className="nikon-actions";nav.append(prev,count,next,load);root.append(nav,gallery);update();
+}
 
 controls();

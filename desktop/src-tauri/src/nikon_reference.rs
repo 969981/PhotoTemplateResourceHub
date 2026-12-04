@@ -559,6 +559,84 @@ pub fn extended_synthetic_benchmark()->Result<Value>{
  Ok(json!({"schema_version":"nikon-extended-synthetic-v1","reference_origin":"synthetic_test","training_presets":4,"holdout_presets":4,"patches_per_image":64,"training_before":before,"training_after":after,"holdout_before":hold_before,"holdout_after":hold_after,"training_evaluations":trace.len(),"coefficients":rows,"candidate_coefficients":candidate,"target_coefficients":target,"identifiability":diagnostics,"trace":trace,"applied":false,"warning":"Same-model synthetic mixed presets, not actual camera references. Local rank is tolerance- and design-dependent. No exact recovery guarantee; holdout excluded from search."}))
 }
 
+
+/// Refine the strongest previously measured pairs. Each group uses a common
+/// starting vector and all four sign combinations, so one accepted candidate
+/// cannot silently change the remaining candidates in that group.
+fn coupled_refine(mut best:ExtendedCoefficients,mut loss:f64,mut score:impl FnMut(ExtendedCoefficients)->Result<f64>)->Result<(ExtendedCoefficients,f64,Vec<Value>)>{
+ let mut trace=Vec::new();
+ for round in 0..2{
+  let scale=0.0625/2_f64.powi(round);
+  for (i,j) in [(5usize,7usize),(4,6),(1,8)]{
+   let start=best.values();
+   for (a,b) in [(-1.,-1.),(-1.,1.),(1.,-1.),(1.,1.)]{
+    let mut v=start;
+    for (k,sign) in [(i,a),(j,b)]{let(lo,hi)=ExtendedCoefficients::BOUNDS[k];v[k]=(v[k]+sign*(hi-lo)*scale).clamp(lo,hi);}
+    if v==start{continue;}
+    let c=ExtendedCoefficients::from_values(v)?;let candidate=score(c)?;
+    if !candidate.is_finite(){return Err("nonfinite coupled objective".into());}
+    let accepted=candidate+1e-12<loss;if accepted{best=c;loss=candidate;}
+    trace.push(json!({"round":round+1,"fields":[ExtendedCoefficients::NAMES[i],ExtendedCoefficients::NAMES[j]],"signs":[a,b],"normalized_step":scale,"coefficients":c,"loss":candidate,"accepted":accepted}));
+   }
+  }
+  // Independent small moves for all 13 fields after each pair sweep.
+  for i in 0..13{
+   let start=best.values();let(lo,hi)=ExtendedCoefficients::BOUNDS[i];
+   for sign in [-1.,1.]{
+    let mut v=start;v[i]=(v[i]+sign*(hi-lo)*scale).clamp(lo,hi);if v==start{continue;}
+    let c=ExtendedCoefficients::from_values(v)?;let candidate=score(c)?;
+    if !candidate.is_finite(){return Err("nonfinite refinement objective".into());}
+    let accepted=candidate+1e-12<loss;if accepted{best=c;loss=candidate;}
+    trace.push(json!({"round":round+1,"fields":[ExtendedCoefficients::NAMES[i]],"normalized_step":scale,"coefficients":c,"loss":candidate,"accepted":accepted}));
+   }
+  }
+ }
+ Ok((best,loss,trace))
+}
+fn extended_errors(cfg:ExtendedCoefficients,target:ExtendedCoefficients)->Vec<Value>{
+ let c=cfg.values();let t=target.values();
+ (0..13).map(|i|json!({"field":ExtendedCoefficients::NAMES[i],"target":t[i],"fitted":c[i],"normalized_range_error":(c[i]-t[i]).abs()/(ExtendedCoefficients::BOUNDS[i].1-ExtendedCoefficients::BOUNDS[i].0)})).collect()
+}
+fn extended_target()->Result<ExtendedCoefficients>{ExtendedCoefficients::from_values([0.0068,0.0079,0.352,0.00272,0.00121,0.00178,0.00192,0.00114,0.0076,0.0023,0.00159,0.00264,0.00413])}
+pub fn extended_coupled_benchmark()->Result<Value>{
+ let target=extended_target()?;let [train,hold]=extended_synthetic_data(target)?;
+ let (coarse,before,coarse_loss,coarse_trace)=extended_search(|c|extended_objective(&train,c,None))?;
+ let (candidate,after,refinement_trace)=coupled_refine(coarse,coarse_loss,|c|extended_objective(&train,c,None))?;
+ let hold_before=extended_objective(&hold,ExtendedCoefficients::default(),None)?;
+ let hold_coarse=extended_objective(&hold,coarse,None)?;let hold_after=extended_objective(&hold,candidate,None)?;
+ Ok(json!({"schema_version":"nikon-extended-coupled-v1","reference_origin":"synthetic_test","training_before":before,"coarse_training_after":coarse_loss,"training_after":after,"holdout_before":hold_before,"coarse_holdout_after":hold_coarse,"holdout_after":hold_after,"coarse_evaluations":coarse_trace.len(),"refinement_evaluations":refinement_trace.len(),"training_evaluations":coarse_trace.len()+refinement_trace.len(),"coarse_coefficients":coarse,"candidate_coefficients":candidate,"coarse_errors":extended_errors(coarse,target),"coefficients":extended_errors(candidate,target),"coarse_trace":coarse_trace,"refinement_trace":refinement_trace,"applied":false,"warning":"Pair selection comes from the previous synthetic local response experiment. This is a same-model benchmark and local search, not a proof of unique or globally optimal recovery. Holdout evaluated only after search."}))
+}
+/// Exactly four distinct patches per training image are contaminated, with
+/// deterministic offset patterns. Clean holdout is never mutated.
+fn sparse_outliers(im:DynamicImage,field:usize)->Result<DynamicImage>{
+ let mut p=im.into_rgba16();if p.dimensions()!=(32,32){return Err("unexpected synthetic dimensions".into());}
+ for (j,patch) in [5usize,19,37,58].into_iter().enumerate(){
+  let patch=(patch+field*7)%64;let x=(patch%8)as u32*4;let y=(patch/8)as u32*4;
+  for yy in y..y+4{for xx in x..x+4{let q=p.get_pixel_mut(xx,yy);
+   for c in 0..3{let sign=if (j+c+field)%2==0{1}else{-1};q[c]=(i32::from(q[c])+sign*20*257).clamp(0,65535)as u16;}
+  }}
+ }
+ Ok(DynamicImage::ImageRgba16(p))
+}
+pub fn extended_loss_comparison()->Result<Value>{
+ let target=extended_target()?;let [mut train,hold]=extended_synthetic_data(target)?;
+ for (i,d) in train.iter_mut().enumerate(){
+  d.reference.image=sparse_outliers(d.reference.image.clone(),i)?;
+  d.manifest.reference.sha256=format!("{:x}",Sha256::digest(d.reference.image.as_bytes()));
+  d.manifest.capture_notes="synthetic sparse patch corruption, ±20 encoded 8-bit code levels".into();
+  d.manifest_sha=format!("{:x}",Sha256::digest(serde_json::to_vec(&d.manifest).map_err(err)?));
+ }
+ let default=ExtendedCoefficients::default();
+ let train_before=extended_objective(&train,default,None)?;let hold_before=extended_objective(&hold,default,None)?;
+ let mut cases=Vec::new();
+ for (name,k) in [("mean_delta_e00",None),("scaled_huber_k1",Some(1.))]{
+  let (c,loss_before,loss_after,trace)=extended_search(|c|extended_objective(&train,c,k))?;
+  let train_after=extended_objective(&train,c,None)?;let hold_after=extended_objective(&hold,c,None)?;
+  cases.push(json!({"objective":name,"huber_k":k,"objective_before":loss_before,"objective_after":loss_after,"training_before":train_before,"training_after":train_after,"clean_holdout_before":hold_before,"clean_holdout_after":hold_after,"training_evaluations":trace.len(),"candidate_coefficients":c,"coefficients":extended_errors(c,target),"trace":trace}));
+ }
+ Ok(json!({"schema_version":"nikon-extended-loss-comparison-v1","reference_origin":"synthetic_test","training_presets":4,"holdout_presets":4,"training_patches":256,"corrupted_patches":16,"corruption":"±20 encoded 8-bit levels, clipped at channel boundaries; training only","training_reference_sha256":train.iter().map(|d|&d.manifest.reference.sha256).collect::<Vec<_>>(),"holdout_reference_sha256":hold.iter().map(|d|&d.manifest.reference.sha256).collect::<Vec<_>>(),"cases":cases,"applied":false,"warning":"Same training images, default values, bounds, search order and evaluation ceiling, different loss functions. The observed number of evaluations may differ at bounds. Compare untransformed mean Delta E00 on untouched holdout, not the two incompatible objective values. No expectation that Huber must win; synthetic model only."}))
+}
+
 /// Standalone candidate configuration; digest binds exactly the serialized
 /// typed coefficients, not a claim that the source report is authentic.
 #[derive(Debug,Clone,Serialize,Deserialize)]
@@ -675,6 +753,22 @@ pub fn compare_config(manifest:&Path,config:&CalibrationConfig)->Result<Value>{
  assert_eq!(r["identifiability"]["columns"],13);assert_eq!(r["identifiability"]["patch_channel_samples"],768);
  assert!(r["identifiability"]["rank"].as_u64().unwrap()>0);assert_eq!(r["coefficients"].as_array().unwrap().len(),13);
  println!("Nikon extended pixel fit: {}",json!({"training_before":r["training_before"],"training_after":r["training_after"],"holdout_before":r["holdout_before"],"holdout_after":r["holdout_after"],"training_evaluations":r["training_evaluations"],"coefficients":r["coefficients"],"identifiability":r["identifiability"]}));
+ }
+ #[test]fn coupled_search_math_and_sparse_outliers(){
+ let target=ExtendedCoefficients::from_values([0.006,0.01,0.3,0.002,0.0015,0.00159375,0.0015,0.00134375,0.01,0.003,0.0012,0.002,0.0035]).unwrap();
+ let loss=|c:ExtendedCoefficients|Ok(c.values().iter().zip(target.values()).map(|(a,b)|(a-b).powi(2)).sum());
+ let initial=ExtendedCoefficients::default();let before=loss(initial).unwrap();let(_,after,trace)=coupled_refine(initial,before,loss).unwrap();assert!(after<before);assert!(trace.len()<=76);
+ let im=DynamicImage::ImageRgba16(ImageBuffer::from_pixel(32,32,Rgba([32768u16,32768,32768,65535])));
+ let noisy=sparse_outliers(im.clone(),0).unwrap();assert_eq!(noisy.as_rgba16().unwrap().pixels().zip(im.as_rgba16().unwrap().pixels()).filter(|(a,b)|a!=b).count(),64);
+ }
+ #[test]#[ignore="explicit coupled refinement benchmark"]fn extended_coupled_pixel_fit(){
+ let r=extended_coupled_benchmark().unwrap();assert!(r["training_after"].as_f64().unwrap()<r["coarse_training_after"].as_f64().unwrap());assert!(r["holdout_after"].as_f64().unwrap()<r["holdout_before"].as_f64().unwrap());assert!(r["refinement_evaluations"].as_u64().unwrap()<=76);
+ println!("Nikon coupled pixel fit: {}",json!({"training_before":r["training_before"],"coarse_training_after":r["coarse_training_after"],"training_after":r["training_after"],"holdout_before":r["holdout_before"],"coarse_holdout_after":r["coarse_holdout_after"],"holdout_after":r["holdout_after"],"training_evaluations":r["training_evaluations"],"coefficients":r["coefficients"]}));
+ }
+ #[test]#[ignore="explicit mean vs Huber pixel benchmark"]fn extended_loss_pixel_comparison(){
+ let r=extended_loss_comparison().unwrap();assert_eq!(r["corrupted_patches"],16);let cases=r["cases"].as_array().unwrap();assert_eq!(cases.len(),2);
+ for c in cases{assert!(c["objective_after"].as_f64().unwrap()<c["objective_before"].as_f64().unwrap());assert!(c["clean_holdout_after"].as_f64().unwrap()<c["clean_holdout_before"].as_f64().unwrap());assert!(c["training_evaluations"].as_u64().unwrap()<=79);
+ println!("Nikon loss comparison: {}",json!({"objective":c["objective"],"training_before":c["training_before"],"training_after":c["training_after"],"clean_holdout_before":c["clean_holdout_before"],"clean_holdout_after":c["clean_holdout_after"],"training_evaluations":c["training_evaluations"],"coefficients":c["coefficients"]}));}
  }
  #[test]fn configuration_digest_and_bounds(){
  let coeff=Coefficients::default();

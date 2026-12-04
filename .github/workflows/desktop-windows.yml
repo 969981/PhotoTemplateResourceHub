@@ -50,6 +50,8 @@ jobs:
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib synthetic_robustness_suite -- --ignored --nocapture
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib extended_endpoint_response -- --nocapture
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib extended_synthetic_pixel_fit -- --ignored --nocapture
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib extended_coupled_pixel_fit -- --ignored --nocapture
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib extended_loss_pixel_comparison -- --ignored --nocapture
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_calibration::tests::full_response_scan -- --ignored --nocapture
       - uses: actions/checkout@v4
         with:

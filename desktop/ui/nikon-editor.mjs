@@ -411,4 +411,15 @@ $("nikonExtendedSynthetic").onclick=()=>run(async()=>{
  calibrationTable(["系数","默认","目标","候选","范围误差","局部响应 RMS"],r.coefficients.map((v,i)=>[v.field,v.default.toFixed(7),v.target.toFixed(7),v.fitted.toFixed(7),(100*v.normalized_range_error).toFixed(3)+"%",r.identifiability.response_rms[i].toFixed(6)]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("13 系数合成训练 ΔE00 "+r.training_before.toFixed(5)+" → "+r.training_after.toFixed(5)+" · 留出 "+r.holdout_before.toFixed(5)+" → "+r.holdout_after.toFixed(5)+" · 局部秩 "+r.identifiability.rank+"/13")
 });
+
+$("nikonCoupledFit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_coupled_fit");
+ calibrationTable(["系数","目标","粗搜误差","细化候选","细化误差"],r.coefficients.map((v,i)=>[v.field,v.target.toFixed(7),(100*r.coarse_errors[i].normalized_range_error).toFixed(3)+"%",v.fitted.toFixed(7),(100*v.normalized_range_error).toFixed(3)+"%"]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("联合细化训练 ΔE00 "+r.coarse_training_after.toFixed(5)+" → "+r.training_after.toFixed(5)+" · 留出 "+r.coarse_holdout_after.toFixed(5)+" → "+r.holdout_after.toFixed(5)+" · 合成")
+});
+$("nikonLossComparison").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_loss_comparison");
+ calibrationTable(["目标函数","扰动训练 ΔE00","干净留出 ΔE00","训练评价次数"],r.cases.map(v=>[v.objective,v.training_after.toFixed(6),v.clean_holdout_after.toFixed(6),v.training_evaluations]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("同一异常色块数据两种目标对照完成 · 不自动选择候选")
+});
 controls();

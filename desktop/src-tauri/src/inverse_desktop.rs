@@ -68,3 +68,33 @@ pub async fn export_inverse_fit(state:State<'_,InverseState>,token:String,parame
         core::recipe_editor::write_new(&path,&bytes)?;Ok(true)
     }).await.map_err(|e|e.to_string())?
 }
+
+fn xmp_digest(f:&VerifiedFit,strength:f64)->core::Result<String>{
+    let mut h=Sha256::new();h.update(f.encode()?);h.update(strength.to_le_bytes());Ok(format!("{:x}",h.finalize()))
+}
+fn xmp_conversion(f:&VerifiedFit,strength:f64)->core::Result<(String,xmp_core::inverse_export::Audit,String)>{
+    let digest=xmp_digest(f,strength)?;
+    let (xml,audit)=xmp_core::inverse_export::convert(f,strength,"Inverse LUT approximation",&digest[..32])?;
+    Ok((xml,audit,digest))
+}
+#[tauri::command]
+pub async fn review_inverse_xmp(state:State<'_,InverseState>,token:String,parameters:Parameters,residual_strength:f64)->core::Result<serde_json::Value>{
+    let f=edited(&state,&token,parameters)?;
+    tauri::async_runtime::spawn_blocking(move||{
+        let (_,audit,digest)=xmp_conversion(&f,residual_strength)?;
+        Ok(serde_json::json!({"digest":digest,"audit":audit}))
+    }).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
+pub async fn export_inverse_xmp(state:State<'_,InverseState>,token:String,parameters:Parameters,residual_strength:f64,digest:String,confirmed:bool,format:String)->core::Result<bool>{
+    if !confirmed{return Err("confirm XMP conversion loss".into());}
+    let f=edited(&state,&token,parameters)?;
+    if xmp_digest(&f,residual_strength)?!=digest{return Err("XMP review is stale".into());}
+    tauri::async_runtime::spawn_blocking(move||{
+        let (xml,audit,_)=xmp_conversion(&f,residual_strength)?;
+        let bytes=match format.as_str(){"xmp"=>xml.into_bytes(),"json"=>serde_json::to_vec_pretty(&audit).map_err(|e|e.to_string())?,_=>return Err("unsupported XMP export".into())};
+        let path=match rfd::FileDialog::new().add_filter(&format,&[&format]).set_file_name(format!("inverse-approx.{format}")).save_file(){Some(p)=>p,None=>return Ok(false)};
+        if !path.extension().and_then(|s|s.to_str()).is_some_and(|s|s.eq_ignore_ascii_case(&format)){return Err("wrong file extension".into());}
+        core::recipe_editor::write_new(&path,&bytes)?;Ok(true)
+    }).await.map_err(|e|e.to_string())?
+}

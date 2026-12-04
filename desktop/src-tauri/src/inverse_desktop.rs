@@ -23,7 +23,7 @@ fn edited(state:&InverseState,token:&str,parameters:Parameters)->core::Result<Ve
     let mut f=f.clone();f.editable.parameters=parameters;Ok(f)
 }
 #[tauri::command]
-pub async fn begin_inverse_fit(state:State<'_,InverseState>,size:usize,confirmed_srgb:bool)->core::Result<Option<serde_json::Value>>{
+pub async fn begin_inverse_fit(state:State<'_,InverseState>,size:usize,confirmed_srgb:bool,confirmed_native_conversion:bool)->core::Result<Option<serde_json::Value>>{
     if !confirmed_srgb{return Err("confirm assumed display sRGB before fitting".into());}
     if ![17,33,65].contains(&size){return Err("invalid residual size".into());}
     let work=tauri::async_runtime::spawn_blocking(move||{
@@ -31,12 +31,15 @@ pub async fn begin_inverse_fit(state:State<'_,InverseState>,size:usize,confirmed
         let ext=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
         let format=match ext.as_str(){"cube"=>"cube","png"|"tif"|"tiff"=>"hald","xmp"=>"xmp",_=>return Err("unsupported LUT file".into())};
         let bytes=core::catalog::read_local(&path)?;
-        let lut=if format=="xmp"{
+        let (lut,conversion)=if format=="xmp"{
             let xml=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
-            xmp_core::rgb_table::extract(xml)?
-        }else{core::catalog::parse_local(&bytes,"inverse source",format)?.lut};
+            let (native,meta)=xmp_core::rgb_table::extract_native(xml)?;
+            if !confirmed_native_conversion && !meta.display_srgb(){return Err("confirm native profile gamut conversion first".into());}
+            let (lut,audit)=xmp_core::table_color::bake_srgb(&native,&meta,33)?;
+            (lut,Some(serde_json::json!({"native_metadata":meta,"gamut_audit":audit,"scope":"embedded table only, sRGB display approximation; fingerprint identifies baked LUT"})))
+        }else{(core::catalog::parse_local(&bytes,"inverse source",format)?.lut,None)};
         let fit=fit_v2(&lut,size)?;
-        let metrics=serde_json::json!({"pure_rmse":fit.validation.rmse,"compensated_rmse":fit.validation_compensated.rmse,"validation_channels":fit.validation.channels});
+        let metrics=serde_json::json!({"pure_rmse":fit.validation.rmse,"compensated_rmse":fit.validation_compensated.rmse,"validation_channels":fit.validation.channels,"native_conversion":conversion});
         let verified=VerifiedFit{source_sha256:recipe_core::inverse_fit::persistence::source_fingerprint(&lut),
             editable:recipe_core::inverse_fit::persistence::EditableFit{parameters:fit.parameters,residual:fit.residual}};
         Ok::<_,String>(Some((verified,metrics)))

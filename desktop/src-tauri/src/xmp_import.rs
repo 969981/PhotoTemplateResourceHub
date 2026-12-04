@@ -40,10 +40,12 @@ impl Pending{
   if format!("local:{:x}",Sha256::digest(p.cube()?))!=local_id{return Err("历史报告与已保存 LUT 不一致，禁止重新编辑".into());}
   Ok(p)
  }
- pub fn cube(&self)->Result<Vec<u8>>{
+ pub fn cube(&self)->Result<Vec<u8>>{self.cube_size(33)}
+ pub fn cube_size(&self,size:usize)->Result<Vec<u8>>{
+  if ![17,33,65].contains(&size){return Err("supported LUT sizes: 17, 33, 65".into());}
   if self.report.mapped.is_empty(){return Err("没有可映射的全局 XMP 参数".into());}
-  let lut=self.report.generate_lut(33)?;
-  let mut text=String::from("LUT_3D_SIZE 33\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
+  let lut=self.report.generate_lut(size)?;
+  let mut text=format!("LUT_3D_SIZE {size}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
   for [r,g,b] in lut.samples(){writeln!(&mut text,"{r:.6} {g:.6} {b:.6}").map_err(err)?;}
   Ok(text.into_bytes())
  }

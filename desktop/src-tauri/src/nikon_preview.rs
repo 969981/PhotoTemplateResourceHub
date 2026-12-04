@@ -3,7 +3,8 @@ use crate::{Result,Session,Edit,xmp_import::Pending};
 use nikon_core::Container;
 use serde_json::{Value,json};
 pub const ALGORITHM:&str="nikon-xmp-display-approx-v1";
-pub fn prepare(name:&str,bytes:&[u8])->Result<(Vec<u8>,Value)>{
+pub fn prepare(name:&str,bytes:&[u8])->Result<(Vec<u8>,Value)>{prepare_size(name,bytes,33)}
+pub fn prepare_size(name:&str,bytes:&[u8],size:usize)->Result<(Vec<u8>,Value)>{
  let c=Container::parse(bytes)?;let info=c.recipe_json()?;
  let classic=info["semantic_status"]!="flexible_color";
  let xml=if classic{c.export_classic_xmp()?}else{c.export_xmp(true)?};
@@ -11,8 +12,8 @@ pub fn prepare(name:&str,bytes:&[u8])->Result<(Vec<u8>,Value)>{
  let mut losses=vec!["Nikon camera profile and RAW development not reproduced","Adobe rendering not reproduced","Sharpening, mid-range sharpening and clarity not applied"];
  if classic{losses.push("Classic preset only partially mapped; monochrome conversion may be unsupported by the LUT engine");}
  if !info["curve"].is_null(){losses.push("Stored 257-entry LUT sampled to 16 curve points");}
- let report=json!({"algorithm":ALGORITHM,"source_sha256":info["sha256"],"classic_partial":classic,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected,"losses":losses,"grid_size":33,"nikon_equivalence_validated":false,"adobe_equivalence_validated":false});
- Ok((p.cube()?,report))
+ let report=json!({"algorithm":ALGORITHM,"source_sha256":info["sha256"],"classic_partial":classic,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected,"losses":losses,"grid_size":size,"nikon_equivalence_validated":false,"adobe_equivalence_validated":false});
+ Ok((p.cube_size(size)?,report))
 }
 pub fn render(s:&Session,name:&str,bytes:&[u8],strength:f32)->Result<Value>{
  let(cube,report)=prepare(name,bytes)?;

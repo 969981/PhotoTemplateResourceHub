@@ -11,7 +11,7 @@ pub struct Store{conn:Connection}
 impl Store{
  pub fn open(path:&Path)->Result<Self>{let conn=Connection::open(path).map_err(err)?;Self::init(conn)}
  fn init(conn:Connection)->Result<Self>{
-  conn.execute_batch("CREATE TABLE IF NOT EXISTS nikon_presets(sha256 TEXT PRIMARY KEY, file_name TEXT NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, status TEXT NOT NULL, bytes BLOB NOT NULL, favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN(0,1))); CREATE INDEX IF NOT EXISTS nikon_preset_name ON nikon_presets(name); CREATE TABLE IF NOT EXISTS nikon_metadata(sha256 TEXT PRIMARY KEY REFERENCES nikon_presets(sha256), category TEXT NOT NULL, tags TEXT NOT NULL); CREATE TABLE IF NOT EXISTS nikon_derivations(child_sha256 TEXT NOT NULL REFERENCES nikon_presets(sha256), parent_sha256 TEXT NOT NULL, PRIMARY KEY(child_sha256,parent_sha256)); PRAGMA foreign_keys=ON;").map_err(err)?;
+  conn.execute_batch("CREATE TABLE IF NOT EXISTS nikon_presets(sha256 TEXT PRIMARY KEY, file_name TEXT NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, status TEXT NOT NULL, bytes BLOB NOT NULL, favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN(0,1))); CREATE INDEX IF NOT EXISTS nikon_preset_name ON nikon_presets(name); CREATE TABLE IF NOT EXISTS nikon_metadata(sha256 TEXT PRIMARY KEY REFERENCES nikon_presets(sha256), category TEXT NOT NULL, tags TEXT NOT NULL); CREATE TABLE IF NOT EXISTS nikon_derivations(child_sha256 TEXT NOT NULL REFERENCES nikon_presets(sha256), parent_sha256 TEXT NOT NULL, PRIMARY KEY(child_sha256,parent_sha256)); CREATE TABLE IF NOT EXISTS nikon_feature_cache(sha256 TEXT NOT NULL REFERENCES nikon_presets(sha256), algorithm TEXT NOT NULL, vector TEXT NOT NULL, PRIMARY KEY(sha256,algorithm)); CREATE TABLE IF NOT EXISTS nikon_thumbnail_cache(sha256 TEXT NOT NULL REFERENCES nikon_presets(sha256), algorithm TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY(sha256,algorithm)); PRAGMA foreign_keys=ON;").map_err(err)?;
   Ok(Self{conn})
  }
  pub fn insert(&self,name:&str,bytes:&[u8])->Result<bool>{
@@ -67,6 +67,51 @@ impl Store{
   self.get(id)?;let mut s=self.conn.prepare("SELECT parent_sha256 FROM nikon_derivations WHERE child_sha256=?1 ORDER BY parent_sha256").map_err(err)?;
   let rows=s.query_map([id],|r|r.get::<_,String>(0)).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;Ok(rows)
  }
+ fn feature(&self,id:&str)->Result<(Vec<f32>,bool)>{
+  use crate::nikon_similarity as sim;
+  let(name,bytes)=self.get(id)?;
+  if let Some(raw)=self.conn.query_row("SELECT vector FROM nikon_feature_cache WHERE sha256=?1 AND algorithm=?2",params![id,sim::VERSION],|r|r.get::<_,String>(0)).optional().map_err(err)?{
+   if let Ok(v)=serde_json::from_str::<Vec<f32>>(&raw){if sim::valid(&v){return Ok((v,true));}}
+  }
+  let v=sim::vector(&name,&bytes)?;if !sim::valid(&v){return Err("invalid generated vector".into());}
+  self.conn.execute("INSERT OR REPLACE INTO nikon_feature_cache VALUES(?1,?2,?3)",params![id,sim::VERSION,serde_json::to_string(&v).map_err(err)?]).map_err(err)?;
+  Ok((v,false))
+ }
+ pub fn similar(&self,id:&str,limit:usize)->Result<Value>{
+  use crate::nikon_similarity as sim;
+  if !(1..=30).contains(&limit){return Err("limit must be 1–30".into());}
+  let mode:String=self.conn.query_row("SELECT status FROM nikon_presets WHERE sha256=?1",[id],|r|r.get(0)).map_err(err)?;
+  let(reference,hit)=self.feature(id)?;let mut hits=usize::from(hit);let mut errors=0;
+  let mut stmt=self.conn.prepare("SELECT sha256,name,file_name FROM nikon_presets WHERE status=?1 AND sha256<>?2 ORDER BY sha256 LIMIT 501").map_err(err)?;
+  let candidates=stmt.query_map(params![mode,id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
+  if candidates.len()>500{return Err("同模式预设超过500，请先缩小资源库范围".into());}
+  let scanned=candidates.len();let mut ranked=Vec::new();
+  for(key,name,file_name)in candidates{match self.feature(&key){Ok((v,hit))=>{hits+=usize::from(hit);let d=sim::distance(&reference,&v)?;ranked.push((d,key,name,file_name));},Err(_)=>errors+=1}}
+  ranked.sort_by(|a,b|a.0.total_cmp(&b.0).then_with(||a.1.cmp(&b.1)));
+  let rows:Vec<_>=ranked.into_iter().take(limit).map(|(d,id,name,file_name)|json!({"sha256":id,"name":name,"file_name":file_name,"distance":d})).collect();
+  Ok(json!({"algorithm":sim::VERSION,"dimension":sim::DIM,"mode":mode,"scanned":scanned,"failed":errors,"cache_hits":hits,"rows":rows,"warning":"same-mode approximate display RGB RMS distance; not Nikon perceptual similarity"}))
+ }
+ pub fn thumbnails(&self,ids:&[String])->Result<Value>{
+  if ids.is_empty()||ids.len()>12{return Err("每批1–12个缩略图".into());}
+  const VERSION:&str="nikon-swatch-v1/nikon-xmp-display-approx-v1";
+  let mut rows=Vec::new();
+  for id in ids{
+   let result=(||{
+    let(name,bytes)=self.get(id)?;
+    if let Some(url)=self.conn.query_row("SELECT url FROM nikon_thumbnail_cache WHERE sha256=?1 AND algorithm=?2",params![id,VERSION],|r|r.get::<_,String>(0)).optional().map_err(err)?{
+     if url.starts_with("data:image/png;base64,")&&url.len()<200_000{return Ok(json!({"sha256":id,"name":name,"url":url,"cache_hit":true}));}
+    }
+    let(url,_)=crate::nikon_similarity::thumbnail(&name,&bytes)?;
+    if url.len()>200_000{return Err("thumbnail too large".into());}
+    self.conn.execute("INSERT OR REPLACE INTO nikon_thumbnail_cache VALUES(?1,?2,?3)",params![id,VERSION,url]).map_err(err)?;
+    // Bound the disk cache without touching the originals.
+    self.conn.execute("DELETE FROM nikon_thumbnail_cache WHERE rowid NOT IN (SELECT rowid FROM nikon_thumbnail_cache ORDER BY rowid DESC LIMIT 500)",[]).map_err(err)?;
+    Ok(json!({"sha256":id,"name":name,"url":url,"cache_hit":false}))
+   })();
+   match result{Ok(v)=>rows.push(v),Err(e)=>rows.push(json!({"sha256":id,"error":e}))}
+  }
+  Ok(json!({"algorithm":VERSION,"rows":rows,"warning":"synthetic RGB swatch, not photo or Nikon rendering"}))
+ }
  pub fn draft(&self,id:&str)->Result<Draft>{let(name,bytes)=self.get(id)?;Draft::from_bytes(name,&bytes)}
  pub fn compare(&self,left:&str,right:&str)->Result<Value>{
   let(a,ab)=self.get(left)?;let(b,bb)=self.get(right)?;
@@ -104,7 +149,7 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  while let Some(dir)=stack.pop(){for entry in fs::read_dir(dir).map_err(err)?{let e=entry.map_err(err)?;scanned+=1;if scanned>20000{return Err("目录扫描超过 20000 项，请缩小范围".into());}let kind=e.file_type().map_err(err)?;let p=e.path();
   if kind.is_symlink(){continue}if kind.is_dir(){if e.file_name()!=".git"{stack.push(p)}continue}if !kind.is_file(){continue}
   let ext=p.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
-  if ["np3","ncp","np2"].contains(&ext)||(ext.is_empty()&&{let mut head=[0u8;4];fs::File::open(&p).and_then(|mut f|f.read_exact(&mut head)).is_ok()&&&head==b"NCP\0"}){
+  if ["np3","ncp","np2"].contains(&ext.as_str())||(ext.is_empty()&&{let mut head=[0u8;4];fs::File::open(&p).and_then(|mut f|f.read_exact(&mut head)).is_ok()&&&head==b"NCP\0"}){
    files.push(p);if files.len()>MAX_BATCH{return Err("目录包含超过 500 个候选文件，请分批导入".into());}
   }
  }}
@@ -116,6 +161,14 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  #[test]fn store_dedup_compare(){let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);assert!(s.insert("a.NP3",&a).unwrap());assert!(!s.insert("alias",&a).unwrap());assert!(s.insert("b.NP3",&b).unwrap());assert!(s.insert("bad",b"bad").is_err());let x=digest(&a);let y=digest(&b);
  assert_eq!(s.search("Sample","NP3",false,0).unwrap()["total"],2);s.favorite(&x,true).unwrap();assert_eq!(s.search("","",true,0).unwrap()["total"],1);assert_eq!(s.search("","NCP",false,0).unwrap()["total"],0);
  let r=s.compare(&x,&y).unwrap();assert_eq!(r["differences"].as_array().unwrap().len(),1);assert_eq!(r["differences"][0]["field"],"parameters.contrast");assert_eq!(s.draft(&x).unwrap().review().unwrap()["token"],x);
+ }
+ #[test]fn similarity_cache(){
+ let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);let c=sample(200);let x=digest(&a);let y=digest(&b);
+ for (n,v) in [("a",&a),("b",&b),("c",&c)]{s.insert(n,v).unwrap();}
+ let r=s.similar(&x,2).unwrap();assert_eq!(r["dimension"],426);assert_eq!(r["rows"][0]["sha256"],y);assert_eq!(r["failed"],0);
+ assert_eq!(s.similar(&x,2).unwrap()["cache_hits"],3);
+ let thumbs=s.thumbnails(&[x.clone()]).unwrap();assert_eq!(thumbs["rows"][0]["cache_hit"],false);
+ assert_eq!(s.thumbnails(&[x]).unwrap()["rows"][0]["cache_hit"],true);
  }
  #[test]fn metadata_and_version(){
  let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let a=sample(128);let b=sample(148);let x=digest(&a);let y=digest(&b);

@@ -111,7 +111,7 @@ function libControls(){
  for(const el of $("nikonLibrary").querySelectorAll("button,input,select"))el.disabled=busy;
  $("nikonLibPrev").disabled=busy||libPage.offset===0;
  $("nikonLibNext").disabled=busy||libPage.offset+libPage.rows.length>=libPage.total;
- $("nikonLibCompare").disabled=busy||libSelected.size!==2;
+ $("nikonLibCompare").disabled=busy||libSelected.size!==2;$("nikonSimilar").disabled=busy||libSelected.size!==1;$("nikonThumbs").disabled=busy||libSelected.size<1||libSelected.size>12;
  $("nikonLibExport").disabled=busy||!libSelected.size;$("nikonPhotoCompare").disabled=busy||libSelected.size<1||libSelected.size>4;for(const id of ["nikonMetaLoad","nikonMetaSave","nikonParents"])$(id).disabled=busy||libSelected.size!==1;
  $("nikonLibCount").textContent=(libPage.total?libPage.offset+1:0)+"–"+(libPage.offset+libPage.rows.length)+" / "+libPage.total+" · 已选 "+libSelected.size;
 }
@@ -160,7 +160,20 @@ function photoStrength(){return Number($("nikonPhotoStrength").value)/100}
 $("nikonPhotoStrength").oninput=()=>{$("nikonPhotoAmount").value=$("nikonPhotoStrength").value+"%";clearPhoto()};
 $("nikonPhotoPreview").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");clearPhoto();const r=await invoke("nikon_photo_preview",{token:review.token,strength:photoStrength()});showPhoto(r);status("当前草稿近似预览已计算")});
 $("nikonPhotoCompare").onclick=()=>run(async()=>{clearPhoto();const r=await invoke("nikon_photo_compare",{ids:[...libSelected],strength:photoStrength()});showPhoto(r);status("库内预设近似对比已计算")});
-$("nikonCubeExport").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");if(!confirm("导出33阶显示RGB近似LUT？不代表尼康原版渲染，未支持参数会丢失。"))return;const r=await invoke("nikon_export_cube",{token:review.token});if(r){$("nikonPhotoReport").textContent=JSON.stringify(r,null,2);status("已另存近似 CUBE")}});
+$("nikonCubeExport").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");if(!confirm("导出选定阶数的显示RGB近似LUT？不代表尼康原版渲染，未支持参数会丢失。"))return;const r=await invoke("nikon_export_cube",{token:review.token,size:Number($("nikonCubeSize").value)});if(r){$("nikonPhotoReport").textContent=JSON.stringify(r,null,2);status("已另存近似 CUBE")}});
 
 $("nikonPhotoExport").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");if(!confirm("以当前强度导出近似调色的16位 PNG？原图保持不变，非尼康原版效果。"))return;const r=await invoke("nikon_photo_export",{token:review.token,strength:photoStrength()});if(r){$("nikonPhotoReport").textContent=JSON.stringify(r,null,2);status("已另存 "+r.width+" × "+r.height+" 的16位 PNG")}});
+
+$("nikonSimilar").onclick=()=>run(async()=>{
+ const [id]=libSelected;const r=await invoke("nikon_similar",{id});libReport(r);
+ const root=$("nikonSimilarityResults");root.replaceChildren();
+ for(const row of r.rows){const item=document.createElement("figure"),label=document.createElement("figcaption");label.textContent=(row.name||row.file_name)+" · 距离 "+row.distance.toFixed(5);item.append(label,button("选择此预设",()=>{libSelected.clear();libSelected.add(row.sha256);renderLibrary()}));root.append(item)}
+ status("同模式近似 RGB 距离排序 · "+r.scanned+" 项 / 缓存命中 "+r.cache_hits+" / 失败 "+r.failed)
+});
+$("nikonThumbs").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_thumbnails",{ids:[...libSelected]});const root=$("nikonSimilarityResults");root.replaceChildren();
+ for(const row of r.rows){const item=document.createElement("figure"),label=document.createElement("figcaption");label.textContent=(row.name||row.sha256.slice(0,12))+(row.cache_hit?" · 缓存":"");item.append(label);if(row.url){const img=document.createElement("img");img.src=row.url;img.alt="近似RGB测试色卡";item.append(img)}else{const p=document.createElement("p");p.textContent=row.error;item.append(p)}root.append(item)}
+ status("固定 RGB 色卡近似预览 · 非实际照片")
+});
+
 controls();

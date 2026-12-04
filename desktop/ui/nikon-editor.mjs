@@ -198,7 +198,7 @@ function clearStyleMap(){
  styleSnapshot=null;heatOrder=[];projectionHits=[];
  $("nikonStyleMap").hidden=true;
  $("nikonStyleSummary").textContent="";
- $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();
 }
 function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
 function drawHeat(){
@@ -271,5 +271,14 @@ function groupSwatches(group,root){
  function update(){count.textContent=(offset+1)+"–"+Math.min(offset+12,group.members.length)+" / "+group.members.length;prev.dataset.locked=offset===0?"1":"0";next.dataset.locked=offset+12>=group.members.length?"1":"0";libControls()}
  nav.className="nikon-actions";nav.append(prev,count,next,load);root.append(nav,gallery);update();
 }
+
+
+$("nikonZeroAudit").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_zero_audit");const root=$("nikonZeroResults");root.replaceChildren();
+ const summary=document.createElement("p");summary.textContent="零距离 "+r.zero_pairs+" 对 · 有效预设 "+r.analyzed+"/"+r.library_count+" · "+JSON.stringify(r.classes);root.append(summary);
+ for(const row of r.rows){const el=document.createElement("figure"),title=document.createElement("figcaption"),desc=document.createElement("p");title.textContent=row.left.name+" × "+row.right.name;desc.textContent=row.detail.classification+" · Tag "+row.detail.changed_tags.length+" · 17阶差异 "+row.detail.lut17.different_samples+" · 33阶差异 "+row.detail.lut33.different_samples;el.append(title,desc,button("选择此配方对",()=>{libSelected.clear();libSelected.add(row.left.sha256);libSelected.add(row.right.sha256);renderLibrary()}));const detail=document.createElement("details"),h=document.createElement("summary"),pre=document.createElement("pre");h.textContent="差异证据";pre.textContent=JSON.stringify({fields:row.semantic_field_names,detail:row.detail},null,2);detail.append(h,pre);el.append(detail);root.append(el)}
+ libReport({zero_pairs:r.zero_pairs,classes:r.classes,feature_failures:r.feature_failures,warning:r.warning});status("零距离审计完成 · 不代表原版相机色彩等价")
+});
+$("nikonZeroExport").onclick=()=>run(async()=>{const ok=await invoke("nikon_zero_export");status(ok?"已另存零距离审计 JSON":"已取消导出")});
 
 controls();

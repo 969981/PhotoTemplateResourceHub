@@ -86,6 +86,53 @@ pub fn analyze(mut entries:Vec<StyleEntry>,threshold:f64)->Result<Value>{
  Ok(json!({"algorithm":VERSION,"grouping":"deterministic-greedy-complete-link-v1","threshold":threshold,"dimension":DIM,"count":n,"comparable_pairs":comparable,"cross_mode_pairs":n.saturating_mul(n.saturating_sub(1))/2-comparable,"zero_distance_pairs":zero,"near_pairs":near,"entries":entries.iter().map(|e|json!({"sha256":e.id,"name":e.name,"mode":e.mode,"category":e.category})).collect::<Vec<_>>(),"matrix":matrix,"clusters":clusters,"suggestions":suggestions,"warning":"approximate RGB response only; zero distance is not binary equality; categories are suggestions, never auto-written"}))
 }
 
+
+/// Audit collisions in the 426-dimensional probe fingerprint without assuming
+/// a collision means identical appearance. Preserve the original record order.
+pub fn collision_detail(left:&[u8],right:&[u8])->Result<Value>{
+ use serde_json::json;
+ use nikon_core::Container;
+ use std::collections::{BTreeMap,BTreeSet};
+ let a=Container::parse(left)?;let b=Container::parse(right)?;
+ let ai=a.recipe_json()?;let bi=b.recipe_json()?;
+ let index=|c:&Container|->BTreeMap<u32,Vec<Vec<u8>>>{
+  let mut m=BTreeMap::<u32,Vec<Vec<u8>>>::new();
+  for r in &c.records{m.entry(r.tag).or_default().push(r.payload.clone());}m
+ };
+ let am=index(&a);let bm=index(&b);
+ let tags:BTreeSet<u32>=am.keys().chain(bm.keys()).copied().collect();
+ let mut changes=Vec::new();
+ for tag in tags{let av=am.get(&tag);let bv=bm.get(&tag);if av==bv{continue}
+  let lengths=|v:Option<&Vec<Vec<u8>>>|v.map(|x|x.iter().map(Vec::len).collect::<Vec<_>>()).unwrap_or_default();
+  let offsets:Vec<usize>=match(av,bv){
+   (Some(x),Some(y)) if x.len()==1&&y.len()==1&&x[0].len()==y[0].len()=>x[0].iter().zip(&y[0]).enumerate().filter_map(|(i,(a,b))|if a!=b{Some(i)}else{None}).collect(),
+   _=>vec![]
+  };
+  changes.push(json!({"tag":format!("0x{tag:08x}"),"left_lengths":lengths(av),"right_lengths":lengths(bv),"changed_byte_offsets":offsets}));
+ }
+ let classic=ai["semantic_status"]!="flexible_color";
+ if ai["semantic_status"]!=bi["semantic_status"]{return Err("cross-mode collision audit is not supported".into());}
+ let to_report=|c:&Container|->Result<xmp_core::Report>{
+  let xml=if classic{c.export_classic_xmp()?}else{c.export_xmp(true)?};xmp_core::inspect(&xml)
+ };
+ let ar=to_report(&a)?;let br=to_report(&b)?;
+ let aa=serde_json::to_value(&ar.advanced).map_err(crate::err)?;
+ let ba=serde_json::to_value(&br.advanced).map_err(crate::err)?;
+ let mapped_render_inputs_equal=ar.parameters==br.parameters&&aa==ba;
+ let lut_diff=|size:usize|->Result<Value>{
+  let (ac,_)=nikon_preview::prepare_size("a",left,size)?;let (bc,_)=nikon_preview::prepare_size("b",right,size)?;
+  let al=crate::catalog::parse_local(&ac,"a","cube")?.lut;let bl=crate::catalog::parse_local(&bc,"b","cube")?.lut;
+  let mut squared=0.0f64;let mut max=0.0f64;let mut different=0usize;
+  for (x,y) in al.samples().iter().zip(bl.samples()){let mut changed=false;for k in 0..3{let d=(f64::from(x[k])-f64::from(y[k])).abs();squared+=d*d;max=max.max(d);changed|=d!=0.;}different+=usize::from(changed);}
+  Ok(json!({"size":size,"samples":size.pow(3),"different_samples":different,"rms":(squared/(size.pow(3)*3) as f64).sqrt(),"max_channel_delta":max,"cube_equal":ac==bc}))
+ };
+ let d17=lut_diff(17)?;let d33=lut_diff(33)?;
+ let differing_sections:Vec<_>=["parameters","parameter_states","color_blender","color_grading","classic","curve","base_mode_hex"].into_iter().filter(|&k|ai.get(k)!=bi.get(k)).collect();
+ let order_equal=a.records.iter().map(|r|r.tag).eq(b.records.iter().map(|r|r.tag));
+ let classification=if left==right{"binary_identical"}else if d33["cube_equal"]!=true||d17["cube_equal"]!=true{"probe_sampling_collision"}else if mapped_render_inputs_equal&&!differing_sections.is_empty(){"unrepresented_semantic_difference"}else if !mapped_render_inputs_equal{"render_model_collision"}else{"metadata_or_unresolved_binary_difference"};
+ Ok(json!({"classification":classification,"byte_identical":left==right,"record_order_equal":order_equal,"changed_tags":changes,"differing_semantic_sections":differing_sections,"mapped_render_inputs_equal":mapped_render_inputs_equal,"lut17":d17,"lut33":d33,"left_mapping":{"mapped":ar.mapped,"unsupported":ar.unsupported,"rejected":ar.rejected},"right_mapping":{"mapped":br.mapped,"unsupported":br.unsupported,"rejected":br.rejected},"warning":"Equality of approximate LUTs is not Nikon camera equivalence; unresolved flags and spatial operators may differ"}))
+}
+
 #[cfg(test)]mod tests{
  use super::*;
  #[test]fn grouping_and_labels(){
@@ -96,6 +143,13 @@ pub fn analyze(mut entries:Vec<StyleEntry>,threshold:f64)->Result<Value>{
  assert_eq!(r["suggestions"][0]["sha256"],"c");assert_eq!(r["suggestions"][0]["suggested_category"],"日系写真");
  let mut reversed=a;reversed.reverse();assert_eq!(analyze(reversed,0.03).unwrap(),r);
  assert!(analyze(vec![],f64::NAN).is_err());
+ }
+ #[test]fn collision_metadata_and_spatial(){
+ use nikon_core::{Container,Record};
+ let sample=|name:&str,sharp:u8|Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:name.as_bytes().to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![128,1]},Record{tag:0x600,payload:vec![sharp,1]}]}.serialize().unwrap();
+ let a=sample("A",128);let b=sample("B",128);let c=sample("B",132);
+ let m=collision_detail(&a,&b).unwrap();assert_eq!(m["classification"],"metadata_or_unresolved_binary_difference");assert_eq!(m["lut33"]["cube_equal"],true);
+ let s=collision_detail(&b,&c).unwrap();assert_eq!(s["classification"],"unrepresented_semantic_difference");assert_eq!(s["lut17"]["cube_equal"],true);assert!(s["changed_tags"].as_array().unwrap().iter().any(|t|t["tag"]=="0x00000600"));
  }
  #[test]fn metric(){let a=vec![0.;DIM];let b=vec![1.;DIM];assert_eq!(distance(&a,&a).unwrap(),0.);assert_eq!(distance(&a,&b).unwrap(),1.);assert_eq!(distance(&a,&b),distance(&b,&a));assert!(distance(&a,&[0.]).is_err());}
 }

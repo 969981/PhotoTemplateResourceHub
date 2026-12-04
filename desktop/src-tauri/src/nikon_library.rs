@@ -106,6 +106,29 @@ impl Store{
   }
   let mut r=sim::analyze(entries,threshold)?;r["library_count"]=json!(total);r["cache_hits"]=json!(hits);r["failures"]=json!(failures);Ok(r)
  }
+
+ pub fn zero_distance_audit(&self)->Result<Value>{
+  let analysis=self.style_analysis(0.)?;self.audit_zero_pairs(&analysis)
+ }
+ fn audit_zero_pairs(&self,analysis:&Value)->Result<Value>{
+  let entries=analysis["entries"].as_array().ok_or("missing entries")?;
+  let expected=analysis["zero_distance_pairs"].as_u64().ok_or("missing zero count")?;
+  if expected>200{return Err("零距离组合超过200对，请缩小资源库后再审计".into());}
+  let mut rows=Vec::new();let mut classes=BTreeMap::<String,usize>::new();
+  for i in 0..entries.len(){for j in i+1..entries.len(){
+   if analysis["matrix"][i][j].as_f64()!=Some(0.){continue}
+   let id=entries[i]["sha256"].as_str().ok_or("missing identity")?;let jd=entries[j]["sha256"].as_str().ok_or("missing identity")?;
+   let(_,a)=self.get(id)?;let(_,b)=self.get(jd)?;
+   let detail=crate::nikon_similarity::collision_detail(&a,&b)?;
+   let fields=self.compare(id,jd)?;
+   let field_names:Vec<_>=fields["differences"].as_array().ok_or("missing field differences")?.iter().map(|v|v["field"].clone()).collect();
+   let class=detail["classification"].as_str().ok_or("missing classification")?.to_string();*classes.entry(class).or_default()+=1;
+   rows.push(json!({"left":entries[i],"right":entries[j],"semantic_field_names":field_names,"detail":detail}));
+  }}
+  if rows.len() as u64!=expected{return Err("zero pair count mismatch".into());}
+  Ok(json!({"algorithm":crate::nikon_similarity::VERSION,"library_count":analysis["library_count"],"analyzed":analysis["count"],"feature_failures":analysis["failures"],"zero_pairs":expected,"classes":classes,"rows":rows,"warning":"Audit reports approximate rendering collisions, never deletes or modifies presets"}))
+ }
+
  pub fn thumbnails(&self,ids:&[String])->Result<Value>{
   if ids.is_empty()||ids.len()>12{return Err("每批1–12个缩略图".into());}
   const VERSION:&str="nikon-swatch-v1/nikon-xmp-display-approx-v1";
@@ -203,6 +226,11 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  let mut members=BTreeSet::new();for group in r["clusters"].as_array().unwrap(){assert!(group["diameter"].as_f64().unwrap()<=0.03);for id in group["members"].as_array().unwrap(){assert!(members.insert(id.as_str().unwrap()));}}assert_eq!(members.len(),282);
  let again=s.style_analysis(0.03).unwrap();assert_eq!(again["cache_hits"],282);assert_eq!(again["matrix"],r["matrix"]);assert_eq!(again["clusters"],r["clusters"]);assert_eq!(r["suggestions"].as_array().unwrap().len(),0);
  println!("Nikon style corpus: 282 entries comparable_pairs={pairs} cross_mode_pairs={cross} zero_pairs={} near_pairs={} clusters={} cache_hits=282",r["zero_distance_pairs"],r["near_pairs"],r["clusters"].as_array().unwrap().len());
+ let audit=s.audit_zero_pairs(&r).unwrap();assert_eq!(audit["zero_pairs"],12);assert_eq!(audit["rows"].as_array().unwrap().len(),12);
+ for row in audit["rows"].as_array().unwrap(){assert_eq!(row["detail"]["byte_identical"],false);
+  println!("Nikon collision pair: {}",json!({"left":row["left"]["name"],"right":row["right"]["name"],"class":row["detail"]["classification"],"fields":row["semantic_field_names"],"changed_tags":row["detail"]["changed_tags"].as_array().unwrap().iter().map(|t|t["tag"].clone()).collect::<Vec<_>>(),"lut17_different":row["detail"]["lut17"]["different_samples"],"lut33_different":row["detail"]["lut33"]["different_samples"]}));
+ }
+ println!("Nikon collision corpus: 12 pairs classes={}",audit["classes"]);
  }
  #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_corpus(){
   let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);let first=s.import(&files).unwrap();assert_eq!(first["failed"],0);let added=first["added"].as_u64().unwrap();assert_eq!(added+first["duplicates"].as_u64().unwrap(),282);assert!(added>0);let second=s.import(&files).unwrap();assert_eq!(second["duplicates"],282);assert_eq!(second["added"],0);

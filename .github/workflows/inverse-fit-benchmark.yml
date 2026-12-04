@@ -19,6 +19,7 @@ jobs:
       - run: cargo generate-lockfile
       - run: cargo test --locked -p recipe-core
       - run: cargo run --locked --release -p recipe-core --example inverse_fit_benchmark -- inverse-fit-report.json
+      - run: cargo run --locked --release -p recipe-core --example residual_benchmark -- residual-report.json
       - name: Summarize results
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -33,11 +34,18 @@ jobs:
           for k in ('v1_pure_rmse','v1_compensated_rmse','pure_rmse','compensated_rmse','analytical_compensated_rmse'):
               m=r[k]
               print('|',k,'|',' | '.join(f"{m[x]:.6f}" for x in ('mean','median','p95','max')),'|')
+          with open('residual-report.json') as f:
+              r=json.load(f)
+          print('## Residual precision and persistence')
+          print('Packages:',r['packages_tested'])
+          for row in r['aggregates']:
+              print(row)
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: inverse-fit-report
           path: |
             inverse-fit-report.json
+            residual-report.json
             Cargo.lock
           if-no-files-found: error

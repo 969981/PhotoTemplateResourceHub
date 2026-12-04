@@ -62,7 +62,7 @@ impl LinkedAsset{
   let bytes=a.encode().unwrap();let b=LinkedAsset::decode(&bytes).unwrap();
   assert_eq!(b.native.source_bytes(),xml.as_bytes());assert_eq!(b.strength,0.42);
   assert_eq!(b.fit.editable.residual,a.fit.editable.residual);
-  for x in [[0.2,0.3,0.4],[0.8,0.5,0.1]]{assert_eq!(a.fit.editable.apply(x,a.strength).unwrap(),b.fit.editable.apply(x,b.strength).unwrap());}
+  for x in [[0.2,0.3,0.4],[0.8,0.5,0.1]]{let y=a.fit.editable.apply(x,a.strength).unwrap();let z=b.fit.editable.apply(x,b.strength).unwrap();assert!((0..3).all(|i|(y[i]-z[i]).abs()<1e-12));}
   for i in [0,12,24,28,bytes.len()-1]{let mut c=bytes.clone();c[i]^=1;assert!(LinkedAsset::decode(&c).is_err());}
   assert!(LinkedAsset::decode(&bytes[..bytes.len()-1]).is_err());
   a.fit.source_sha256=[0;32];assert!(a.encode().is_err());

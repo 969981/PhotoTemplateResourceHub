@@ -10,3 +10,4 @@ recipe-core = { path = "../recipe-core" }
 lut-core = { path = "../lut-core" }
 flate2 = "1"
 md-5 = "0.10"
+sha2 = "0.10"

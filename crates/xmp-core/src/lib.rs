@@ -8,6 +8,7 @@ pub mod advanced;
 pub mod editor;
 pub mod monochrome;
 pub mod recipe_export;
+pub mod inverse_export;
 const CRS:&str="http://ns.adobe.com/camera-raw-settings/1.0/";
 const RDF:&str="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const MAX:usize=8*1024*1024;

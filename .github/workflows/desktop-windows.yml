@@ -22,6 +22,7 @@ jobs:
       - run: python desktop/make_icon.py
       - run: node --check desktop/ui/studio.mjs
       - run: node --check desktop/ui/nikon-editor.mjs
+      - run: node --test desktop/ui/nikon-color-controls.test.mjs
       - name: Verify Nikon frontend bindings
         shell: bash
         run: |
@@ -53,6 +54,8 @@ jobs:
         run: |
           $env:NIKON_CORPUS = (Resolve-Path nikon-library-source).Path
           cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_library::tests::pinned_corpus -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_preview::tests::pinned_lut_corpus -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
       - shell: pwsh

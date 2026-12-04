@@ -1,3 +1,4 @@
+import {wheelPoint,wheelValue,sliderBackground,CHANNEL_HUES} from "./nikon-color-controls.mjs";
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 let review=null,busy=false,inputs=[],curveDraft=null,curvePreview=null,xmpXml=null,xmpChecked=null,libPage={total:0,offset:0,rows:[]},libSelected=new Set();
@@ -6,16 +7,48 @@ const channels=[["red","红色"],["orange","橙色"],["yellow","黄色"],["green
 const tones=[["highlights","高光"],["midtones","中间调"],["shadows","阴影"]];
 const status=s=>{$("nikonStatus").textContent=s};
 const editable=()=>review?.recipe.semantic_status==="flexible_color";
-function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs)f.input.disabled=busy||f.inactive;for(const el of $("nikonCurvePanel").querySelectorAll("button,input"))el.disabled=busy||el.dataset.locked==="1";$("nikonXmpPick").disabled=busy||!editable();$("nikonStrict").disabled=busy;$("nikonXmpExperimental").disabled=busy;$("nikonXmpCheck").disabled=busy||!xmpXml||!editable();$("nikonXmpCommit").disabled=busy||!xmpChecked||!editable();libControls();$("nikonUndo").disabled=busy||!review?.can_undo;$("nikonRedo").disabled=busy||!review?.can_redo;$("nikonLibSaveVersion").disabled=busy||!review;$("nikonPhotoPreview").disabled=busy||!review;$("nikonCubeExport").disabled=busy||!review;$("nikonPhotoCompare").disabled=busy||libSelected.size<1||libSelected.size>4;$("nikonPhotoStrength").disabled=busy}
+function controls(){for(const id of ["nikonOpen","nikonClose","nikonApply","nikonReset","nikonSave","nikonJson","nikonXmp"])$(id).disabled=busy||(!["nikonOpen","nikonClose"].includes(id)&&!review)||(id==="nikonApply"&&!editable());for(const f of inputs){f.input.disabled=busy||f.inactive;if(f.range)f.range.disabled=busy||f.inactive;}for(const w of document.querySelectorAll(".nikon-wheel"))w.disabled=busy||w.dataset.locked==="1";for(const el of $("nikonCurvePanel").querySelectorAll("button,input"))el.disabled=busy||el.dataset.locked==="1";$("nikonXmpPick").disabled=busy||!editable();$("nikonStrict").disabled=busy;$("nikonXmpExperimental").disabled=busy;$("nikonXmpCheck").disabled=busy||!xmpXml||!editable();$("nikonXmpCommit").disabled=busy||!xmpChecked||!editable();libControls();$("nikonUndo").disabled=busy||!review?.can_undo;$("nikonRedo").disabled=busy||!review?.can_redo;$("nikonLibSaveVersion").disabled=busy||!review;$("nikonPhotoPreview").disabled=busy||!review;$("nikonCubeExport").disabled=busy||!review;$("nikonPhotoExport").disabled=busy||!review;$("nikonPhotoCompare").disabled=busy||libSelected.size<1||libSelected.size>4;$("nikonPhotoStrength").disabled=busy}
 async function run(fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){status(String(e))}finally{busy=false;controls()}}
 function section(title){const el=document.createElement("section"),h=document.createElement("h3");h.textContent=title;el.append(h);$("nikonFields").append(el);return el}
-function field(el,label,group,key,value,min,max,step){const row=document.createElement("label"),span=document.createElement("span"),input=document.createElement("input");span.textContent=label;input.type=typeof value==="number"||value===null?"number":"text";if(input.type==="number"){input.min=min;input.max=max;input.step=step}input.value=value??"";const inactive=value===null;input.disabled=inactive;input.placeholder=inactive?"不适用":"";row.append(span,input);el.append(row);inputs.push({input,group,key,value,inactive});}
+function field(el,label,group,key,value,min,max,step){
+ const row=document.createElement("label"),span=document.createElement("span"),input=document.createElement("input");span.textContent=label;
+ input.type=typeof value==="number"||value===null?"number":"text";
+ if(input.type==="number"){input.min=min;input.max=max;input.step=step}
+ input.value=value??"";const inactive=value===null;input.disabled=inactive;input.placeholder=inactive?"不适用":"";
+ row.append(span,input);el.append(row);
+ const f={input,group,key,value,inactive,range:null,refresh:null};inputs.push(f);
+ input.addEventListener("input",()=>{if(f.range&&input.checkValidity()&&Number.isFinite(input.valueAsNumber))f.range.value=input.value;f.refresh?.();clearPhoto()});
+ if(group==="colors"&&input.type==="number"&&!inactive){
+  const parts=key.split("."),range=document.createElement("input");range.type="range";range.min=min;range.max=max;range.step=step;range.value=value;range.className="nikon-color-range";range.setAttribute("aria-label",label+" "+key);
+  if(parts[0]==="blender")range.style.background=sliderBackground(parts[1],parts[2]);
+  else if(parts.at(-1)==="hue")range.style.background="linear-gradient(90deg,#e53935,#e9d83b,#48b454,#36c8cb,#4769dd,#c54bc9,#e53935)";
+  range.addEventListener("input",()=>{input.value=range.value;input.dispatchEvent(new Event("input"))});
+  el.append(range);f.range=range;
+ }
+ return f;
+}
+function colorWheel(el,tone,fields){
+ const h=fields.hue,c=fields.chroma,l=fields.brightness;
+ if(!h||!c||h.inactive||c.inactive)return;
+ const wheel=document.createElement("button");wheel.type="button";wheel.className="nikon-wheel";wheel.setAttribute("aria-label",tone+" 色相与正色度；方向键调整，负色度使用数值框");
+ const dot=document.createElement("span");dot.className="nikon-wheel-dot";wheel.append(dot);
+ const label=document.createElement("p");label.className="small";
+ const refresh=()=>{const hue=h.input.valueAsNumber,chr=c.input.valueAsNumber;const [x,y]=wheelPoint(hue,chr);dot.style.left=x+"%";dot.style.top=y+"%";label.textContent="色相 "+h.input.value+"° · 色度 "+c.input.value+" · 亮度 "+l.input.value+(chr<0?"（负色度仅数值编辑）":"")};
+ for(const f of [h,c,l])f.refresh=refresh;
+ const set=(hue,chroma)=>{h.input.value=String(hue);c.input.value=String(chroma);h.input.dispatchEvent(new Event("input"));c.input.dispatchEvent(new Event("input"))};
+ const pointer=e=>{if(busy||wheel.disabled)return;const rect=wheel.getBoundingClientRect();if(!rect.width||!rect.height)return;const [hue,chroma]=wheelValue((e.clientX-rect.left-rect.width/2)/(rect.width/2),(e.clientY-rect.top-rect.height/2)/(rect.height/2),h.input.valueAsNumber||0);set(hue,chroma)};
+ wheel.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();wheel.focus();wheel.setPointerCapture(e.pointerId);pointer(e)});
+ wheel.addEventListener("pointermove",e=>{if(wheel.hasPointerCapture(e.pointerId))pointer(e)});
+ wheel.addEventListener("keydown",e=>{if(busy||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;e.preventDefault();let hue=h.input.valueAsNumber||0,chr=c.input.valueAsNumber||0;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){hue=(hue+(e.key==="ArrowLeft"?-1:1)+360)%360;}else{chr=Math.max(-100,Math.min(100,chr+(e.key==="ArrowUp"?1:-1)));}set(hue,chr)});
+ el.prepend(wheel);el.append(label);refresh();
+}
+
 function render(){clearPhoto();const r=review.recipe;inputs=[];curveDraft=null;curvePreview=null;xmpXml=null;xmpChecked=null;$("nikonXmpReport").textContent="";$("nikonImportPanel").hidden=!editable();renderCurve();$("nikonFields").replaceChildren();$("nikonInfo").textContent=review.file_name+" · "+r.format+" "+r.version+" · "+r.semantic_status+" · "+(review.dirty?"草稿已修改":"原始状态");$("nikonRaw").textContent=JSON.stringify(r,null,2);
  if(!editable()){const el=section("经典模式 · 只读");const p=document.createElement("pre");p.textContent=JSON.stringify(r.classic??{},null,2);el.append(p);controls();return}
  const basic=section("基础参数");field(basic,"预设名称","name","name",r.name);for(const [k,label,min,max,step] of base)field(basic,label,"parameters",k,r.parameters[k],min,max,step);
  if(r.comment!==undefined)field(basic,"备注（原有容量内）","comment","comment",r.comment);
- for(const [k,label] of channels){const el=section(label+" · 颜色混合器");for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])field(el,n,"colors","blender."+k+"."+p,r.color_blender?.[k]?.[p]??null,-100,100,1)}
- for(const [k,label] of tones){const el=section(label+" · 色彩分级");for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])field(el,n,"colors","grading."+k+"."+p,r.color_grading?.[k]?.[p]??null,p==="hue"?0:-100,p==="hue"?360:100,1)}
+ for(const [k,label] of channels){const el=section(label+" · 颜色混合器");el.classList.add("nikon-channel");el.style.borderTopColor="hsl("+CHANNEL_HUES[k]+" 78% 55%)";for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])field(el,n,"colors","blender."+k+"."+p,r.color_blender?.[k]?.[p]??null,-100,100,1)}
+ for(const [k,label] of tones){const el=section(label+" · 色彩分级"),fields={};for(const [p,n] of [["hue","色相"],["chroma","色度"],["brightness","亮度"]])fields[p]=field(el,n,"colors","grading."+k+"."+p,r.color_grading?.[k]?.[p]??null,p==="hue"?0:-100,p==="hue"?360:100,1);colorWheel(el,label,fields)}
  const mix=section("色彩分级 · 全局");field(mix,"混合","colors","grading.blending",r.color_grading?.blending??null,0,100,1);field(mix,"平衡","colors","grading.balance",r.color_grading?.balance??null,-100,100,1);
 
  controls()
@@ -129,4 +162,5 @@ $("nikonPhotoPreview").onclick=()=>run(async()=>{if(pending())throw Error("请�
 $("nikonPhotoCompare").onclick=()=>run(async()=>{clearPhoto();const r=await invoke("nikon_photo_compare",{ids:[...libSelected],strength:photoStrength()});showPhoto(r);status("库内预设近似对比已计算")});
 $("nikonCubeExport").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");if(!confirm("导出33阶显示RGB近似LUT？不代表尼康原版渲染，未支持参数会丢失。"))return;const r=await invoke("nikon_export_cube",{token:review.token});if(r){$("nikonPhotoReport").textContent=JSON.stringify(r,null,2);status("已另存近似 CUBE")}});
 
+$("nikonPhotoExport").onclick=()=>run(async()=>{if(pending())throw Error("请先应用待修改参数");if(!confirm("以当前强度导出近似调色的16位 PNG？原图保持不变，非尼康原版效果。"))return;const r=await invoke("nikon_photo_export",{token:review.token,strength:photoStrength()});if(r){$("nikonPhotoReport").textContent=JSON.stringify(r,null,2);status("已另存 "+r.width+" × "+r.height+" 的16位 PNG")}});
 controls();

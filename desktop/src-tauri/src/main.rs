@@ -273,8 +273,20 @@ async fn nikon_export_cube(editor:State<'_,core::nikon_editor::NikonState>,token
  }).await.map_err(|e|e.to_string())?
 }
 
+
+#[tauri::command]
+async fn nikon_photo_export(editor:State<'_,core::nikon_editor::NikonState>,photo:State<'_,AppState>,token:String,strength:f32)->core::Result<Option<serde_json::Value>>{
+ let(name,bytes,_)=editor.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入预设")?.snapshot(&token)?;
+ let session=photo.current()?;
+ tauri::async_runtime::spawn_blocking(move||{
+  let p=match rfd::FileDialog::new().add_filter("16位 PNG",&["png"]).set_file_name("nikon-approximate.png").save_file(){Some(p)=>p,None=>return Ok(None)};
+  if p.extension().and_then(|v|v.to_str()).map(|s|s.eq_ignore_ascii_case("png"))!=Some(true){return Err("请选择 PNG 文件".into());}
+  Ok(Some(core::nikon_preview::export_full(&session,&name,&bytes,strength,&p)?))
+ }).await.map_err(|e|e.to_string())?
+}
+
 fn main(){tauri::Builder::default().manage(AppState::default()).manage(core::nikon_editor::NikonState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));let nikon=core::nikon_library::Store::open(&dir.join("nikon-presets.sqlite")).map_err(std::io::Error::other)?;app.manage(core::nikon_library::NikonLibrary(Mutex::new(nikon)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_photo_preview,nikon_photo_compare,nikon_export_cube,nikon_history,nikon_library_metadata,nikon_library_save_version,nikon_library_parents,nikon_library_import,nikon_library_search,nikon_library_favorite,nikon_library_open,nikon_library_compare,nikon_library_export,nikon_curve_preview,nikon_curve_apply,nikon_xmp_pick,nikon_xmp_apply,nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_photo_export,nikon_photo_preview,nikon_photo_compare,nikon_export_cube,nikon_history,nikon_library_metadata,nikon_library_save_version,nikon_library_parents,nikon_library_import,nikon_library_search,nikon_library_favorite,nikon_library_open,nikon_library_compare,nikon_library_export,nikon_curve_preview,nikon_curve_apply,nikon_xmp_pick,nikon_xmp_apply,nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

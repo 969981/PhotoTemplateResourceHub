@@ -21,6 +21,13 @@ pub fn render(s:&Session,name:&str,bytes:&[u8],strength:f32)->Result<Value>{
  let rendered=crate::preview_selected(s,&edit,Some(&local))?;
  Ok(json!({"name":name,"image":rendered,"report":report,"strength":strength}))
 }
+pub fn export_full(s:&Session,name:&str,bytes:&[u8],strength:f32,path:&std::path::Path)->Result<Value>{
+ let(cube,report)=prepare(name,bytes)?;
+ let local=crate::catalog::parse_local(&cube,name,"cube")?;
+ let edit=Edit{recipe_id:local.info.id.clone(),strength,interpolation:"tetrahedral".into()};
+ crate::export_selected(s,&edit,path,Some(&local))?;
+ Ok(json!({"report":report,"strength":strength,"source_identity":s.identity,"width":s.full.width(),"height":s.full.height()}))
+}
 pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>{
  if items.is_empty()||items.len()>4||!strength.is_finite()||!(0. ..=1.).contains(&strength){return Err("请选择1–4个预设，强度须为0–100%".into());}
  let before=crate::opened(s)?;
@@ -32,6 +39,30 @@ pub fn batch(s:&Session,items:Vec<(String,Vec<u8>)>,strength:f32)->Result<Value>
  fn sample(sat:u8)->Vec<u8>{Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Sample".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![sat,1]}]}.serialize().unwrap()}
  #[test]fn lut_and_report(){
  let(a,r)=prepare("neutral",&sample(128)).unwrap();let(b,_)=prepare("muted",&sample(78)).unwrap();assert_ne!(a,b);assert_eq!(r["grid_size"],33);assert_eq!(r["nikon_equivalence_validated"],false);assert!(r["mapped"].as_array().unwrap().iter().any(|v|v=="Saturation"));assert!(crate::catalog::parse_local(&b,"muted","cube").is_ok());
+ }
+ #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_lut_corpus(){
+ let root=std::path::PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());
+ let files=crate::nikon_library::folder_files(&root).unwrap();assert_eq!(files.len(),282);
+ let mut flexible=0;let mut classic=0;let mut classic_partial=0;let mut classic_unmapped=0;
+ for f in files{
+  let bytes=std::fs::read(&f).unwrap();let c=Container::parse(&bytes).unwrap();let info=c.recipe_json().unwrap();
+  let is_classic=info["semantic_status"]!="flexible_color";
+  if is_classic{classic+=1;}else{flexible+=1;}
+  let name=info["name"].as_str().unwrap_or("Nikon");
+  match prepare(name,&bytes){
+   Ok((cube,report))=>{
+    let local=crate::catalog::parse_local(&cube,name,"cube").unwrap();
+    assert_eq!(local.lut.size(),33);assert_eq!(local.lut.samples().len(),35937);
+    assert!(local.lut.samples().iter().flatten().all(|v|v.is_finite()&&(0. ..=1.).contains(v)));
+    assert_eq!(report["source_sha256"],info["sha256"]);assert_eq!(report["nikon_equivalence_validated"],false);
+    if is_classic{classic_partial+=1;}
+   },
+   Err(e) if is_classic&&e=="没有可映射的全局 XMP 参数"=>{classic_unmapped+=1;},
+   Err(e)=>panic!("LUT conversion failed for {}: {e}",f.display()),
+  }
+ }
+ assert_eq!(flexible,264);assert_eq!(classic,18);assert_eq!(classic_partial+classic_unmapped,18);
+ println!("Nikon LUT corpus: flexible={flexible} classic_partial={classic_partial} classic_unmapped={classic_unmapped} grid=33");
  }
  #[test]fn actual_image_preview(){
  let im=image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(8,6,image::Rgba([180,80,30,255])));

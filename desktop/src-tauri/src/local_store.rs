@@ -8,7 +8,7 @@ use crate::{catalog::{self,Local,LocalInfo},Result,err};
 #[serde(deny_unknown_fields)]
 pub struct LocalMetadata{pub name:String,pub category:String,pub tags:Vec<String>,pub archived:bool}
 #[derive(Serialize)]
-pub struct ManagedLocal{pub id:String,pub name_zh:String,pub size:usize,pub format:String,pub original_name:String,pub metadata:LocalMetadata}
+pub struct ManagedLocal{pub id:String,pub name_zh:String,pub size:usize,pub format:String,pub original_name:String,pub metadata:LocalMetadata,pub favorite:bool}
 #[derive(Serialize)]
 pub struct BackupReport{pub templates:usize,pub payload_bytes:u64,pub backup_bytes:u64,pub sha256:String,pub archived:usize}
 pub struct Store{db:Connection,active:Option<Arc<Local>>}
@@ -21,6 +21,9 @@ pub use library_fingerprint::DuplicateReport;
 #[path="fingerprint_index.rs"]
 mod fingerprint_index;
 pub use fingerprint_index::{IndexPage,GroupPage};
+#[path="library_batch.rs"]
+mod library_batch;
+pub use library_batch::{BatchPatch,BatchReport};
 impl Store{
  pub fn open(path:&Path)->Result<Self>{
   let db=Connection::open(path).map_err(err)?;
@@ -33,6 +36,7 @@ impl Store{
   CREATE TABLE IF NOT EXISTS local_metadata(local_id TEXT PRIMARY KEY REFERENCES local_lut(id),display_name TEXT NOT NULL,category TEXT NOT NULL,tags_json TEXT NOT NULL,archived INTEGER NOT NULL CHECK(archived IN (0,1)));
   CREATE TABLE IF NOT EXISTS lut_fingerprint(local_id TEXT NOT NULL REFERENCES local_lut(id),version TEXT NOT NULL,fingerprint TEXT NOT NULL,PRIMARY KEY(local_id,version));
   CREATE INDEX IF NOT EXISTS lut_fingerprint_group ON lut_fingerprint(version,fingerprint,local_id);
+  CREATE TABLE IF NOT EXISTS local_favorite(local_id TEXT PRIMARY KEY REFERENCES local_lut(id),favorite INTEGER NOT NULL CHECK(favorite IN (0,1)));
   ").map_err(err)?;
   Ok(Self{db,active:None})
  }
@@ -42,10 +46,10 @@ impl Store{
   rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
  }
  pub fn managed(&self)->Result<Vec<ManagedLocal>>{
-  let mut st=self.db.prepare("SELECT l.id,l.name,l.size,l.format,COALESCE(m.display_name,l.name),COALESCE(m.category,''),COALESCE(m.tags_json,'[]'),COALESCE(m.archived,0) FROM local_lut l LEFT JOIN local_metadata m ON l.id=m.local_id ORDER BY COALESCE(m.display_name,l.name),l.id").map_err(err)?;
-  let rows=st.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,usize>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,bool>(7)?))).map_err(err)?;
+  let mut st=self.db.prepare("SELECT l.id,l.name,l.size,l.format,COALESCE(m.display_name,l.name),COALESCE(m.category,''),COALESCE(m.tags_json,'[]'),COALESCE(m.archived,0),COALESCE(f.favorite,0) FROM local_lut l LEFT JOIN local_metadata m ON l.id=m.local_id LEFT JOIN local_favorite f ON l.id=f.local_id ORDER BY COALESCE(m.display_name,l.name),l.id").map_err(err)?;
+  let rows=st.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,usize>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,bool>(7)?,r.get::<_,bool>(8)?))).map_err(err)?;
   let mut out=Vec::new();
-  for row in rows{let (id,original_name,size,format,name,category,tags,archived)=row.map_err(err)?;let tags=serde_json::from_str(&tags).map_err(err)?;out.push(ManagedLocal{id,name_zh:format!("本地 · {name}"),size,format,original_name,metadata:LocalMetadata{name,category,tags,archived}});}
+  for row in rows{let (id,original_name,size,format,name,category,tags,archived,favorite)=row.map_err(err)?;let tags=serde_json::from_str(&tags).map_err(err)?;out.push(ManagedLocal{id,name_zh:format!("本地 · {name}"),size,format,original_name,metadata:LocalMetadata{name,category,tags,archived},favorite});}
   Ok(out)
  }
  fn normalize_metadata(m:LocalMetadata)->Result<LocalMetadata>{

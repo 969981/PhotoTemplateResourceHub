@@ -8,7 +8,7 @@ const MAX_ROWS:usize=100_000;
 const MAX_REPORT:usize=256*1024;
 const TABLES:[&str;6]=["local_lut","local_metadata","xmp_origin","xmp_edit_origin","authored_recipe","authored_lineage"];
 #[derive(Debug,Default,Serialize)]
-pub struct MergeReport{pub new_templates:usize,pub reused_templates:usize,pub new_metadata:usize,pub retained_metadata:usize,pub new_provenance:usize,pub reused_provenance:usize}
+pub struct MergeReport{pub new_templates:usize,pub reused_templates:usize,pub new_metadata:usize,pub retained_metadata:usize,pub new_provenance:usize,pub reused_provenance:usize,pub new_favorites:usize,pub retained_favorites:usize}
 fn sha(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 fn local_id(s:&str)->bool{s.strip_prefix("local:").is_some_and(sha)}
 fn bounded(s:&str,n:usize)->bool{!s.is_empty()&&s.len()<=n&&!s.chars().any(char::is_control)}
@@ -19,7 +19,7 @@ fn check_source(db:&Connection)->Result<()>{
  while let Some(r)=rows.next().map_err(err)?{
   let schema:String=r.get(0).map_err(err)?;let name:String=r.get(1).map_err(err)?;let kind:String=r.get(2).map_err(err)?;
   if schema!="main"||name=="sqlite_schema"{continue;}
-  if name=="lut_fingerprint"&&kind=="table"{continue;}
+  if (name=="lut_fingerprint"||name=="local_favorite")&&kind=="table"{continue;}
   if kind!="table"||!TABLES.contains(&name.as_str()){return Err(format!("unsupported backup table: {name}"));}
   found.insert(name);
  }
@@ -87,6 +87,19 @@ impl Store{
     if n==1{report.new_metadata+=1}else{report.retained_metadata+=1}
    }
   }
+  // Optional V0.36 table; existing explicit favorite preference wins.
+  let has_favorites:bool=src.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='local_favorite')",[],|r|r.get(0)).map_err(err)?;
+  if has_favorites{
+   let mut st=src.prepare("SELECT local_id,favorite FROM local_favorite ORDER BY local_id").map_err(err)?;
+   let mut rows=st.query([]).map_err(err)?;let mut count=0;
+   while let Some(r)=rows.next().map_err(err)?{
+    count+=1;if count>MAX_ROWS{return Err("too many favorites".into());}
+    let id:String=r.get(0).map_err(err)?;let favorite:i64=r.get(1).map_err(err)?;
+    if !local_id(&id)||!(0..=1).contains(&favorite){return Err("invalid favorite record".into());}
+    let n=tx.execute("INSERT INTO local_favorite VALUES(?1,?2) ON CONFLICT(local_id) DO NOTHING",params![id,favorite]).map_err(err)?;
+    if n==1{report.new_favorites+=1}else{report.retained_favorites+=1}
+   }
+  }
   // Fixed allowlisted columns, no SQL read from the backup. Verify exact duplicate
   // provenance rather than silently discarding conflicting reports.
   for (table,cols,keys,n) in [
@@ -133,8 +146,10 @@ impl Store{
   dst.save_authored(&d,&BTreeMap::new(),"original").unwrap();
   let metadata=|name:&str|LocalMetadata{name:name.into(),category:"".into(),tags:vec!["人像".into()],archived:false};
   src.set_metadata(&a.id,metadata("backup name")).unwrap();dst.set_metadata(&a.id,metadata("current name")).unwrap();
-  src.set_metadata(&b.id,metadata("new name")).unwrap();src.backup(&path).unwrap();
-  let r=dst.merge_backup(&path).unwrap();assert_eq!((r.new_templates,r.reused_templates),(1,1));assert_eq!((r.new_metadata,r.retained_metadata),(1,1));
+  src.set_metadata(&b.id,metadata("new name")).unwrap();
+  src.batch_update(&[a.id.clone(),b.id.clone()],super::BatchPatch{favorite:Some(true),..Default::default()}).unwrap();
+  dst.batch_update(&[a.id.clone()],super::BatchPatch{favorite:Some(false),..Default::default()}).unwrap();src.backup(&path).unwrap();
+  let r=dst.merge_backup(&path).unwrap();assert_eq!((r.new_templates,r.reused_templates),(1,1));assert_eq!((r.new_metadata,r.retained_metadata),(1,1));assert_eq!((r.new_favorites,r.retained_favorites),(1,1));assert!(!dst.managed().unwrap().iter().find(|x|x.id==a.id).unwrap().favorite);assert!(dst.managed().unwrap().iter().find(|x|x.id==b.id).unwrap().favorite);
   assert_eq!(dst.managed().unwrap().iter().find(|x|x.id==a.id).unwrap().metadata.name,"current name");
   let again=dst.merge_backup(&path).unwrap();assert_eq!(again.new_templates,0);assert_eq!(again.new_provenance,0);
   let mut empty=Store::open(Path::new(":memory:")).unwrap();

@@ -20,6 +20,12 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
   let (repacked,repacked_meta)=extract_native(&new_xml)?;
   assert_eq!(repacked,lut);assert_eq!(repacked_meta,meta);
   eprintln!("{} native_repack=exact md5={}",path,digest);
+  let archive=xmp_core::native_archive::NativeArchive::from_xmp(xml.as_bytes())?;
+  let archived=archive.encode()?;
+  let restored=xmp_core::native_archive::NativeArchive::decode(&archived)?;
+  assert_eq!(restored.source_bytes(),xml.as_bytes());
+  assert_eq!(restored.metadata,meta);assert_eq!(restored.lut,lut);
+  eprintln!("{} native_archive_bytes={} source_exact=true",path,archived.len());
   let (baked,clip)=bake_srgb(&lut,&meta,33)?;
   let f=fit_v2(&baked,33)?;
   let fit=VerifiedFit::from_source(&baked,f.parameters,33)?;
@@ -39,7 +45,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
   }}}
   let rmse=errors.map(|v|(v/(3*1331)as f64).sqrt());let mean_de=de.map(|v|v/1331.);
   eprintln!("{} baked_rmse={:.8} pure_rmse={:.8} compensated_rmse={:.8} baked_de={:.8} pure_de={:.8} compensated_de={:.8} input_clip={} output_clip={} points={}",path,rmse[0],rmse[1],rmse[2],mean_de[0],mean_de[1],mean_de[2],clip.input_clipped,clip.output_clipped,clip.points);
-  rows.push(json!({"file":std::path::Path::new(&path).file_name().unwrap().to_string_lossy(),"metadata":meta,"sample_count":lut.samples().len(),"display_srgb_supported":meta.display_srgb(),"native_repack_exact":true,"bake_gamut_audit":clip,"holdout_gamut_audit":independent,"rmse_bake_pure_compensated":rmse,"mean_de_bake_pure_compensated":mean_de,"max_de_bake_pure_compensated":max_de}));
+  rows.push(json!({"file":std::path::Path::new(&path).file_name().unwrap().to_string_lossy(),"metadata":meta,"sample_count":lut.samples().len(),"display_srgb_supported":meta.display_srgb(),"native_repack_exact":true,"native_archive_exact":true,"archive_bytes":archived.len(),"bake_gamut_audit":clip,"holdout_gamut_audit":independent,"rmse_bake_pure_compensated":rmse,"mean_de_bake_pure_compensated":mean_de,"max_de_bake_pure_compensated":max_de}));
  }
  assert_eq!(rows.len(),3);
  std::fs::write(out,serde_json::to_string_pretty(&json!({"source":"third-party generated Fujifilm-LUTs profiles; not Adobe originals","profiles":rows,"adobe_render_validated":false}))?)?;

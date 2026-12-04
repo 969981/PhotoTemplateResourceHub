@@ -51,7 +51,7 @@ pub async fn begin_inverse_fit(state:State<'_,InverseState>,size:usize,confirmed
 #[tauri::command]
 pub async fn open_inverse_fit(state:State<'_,InverseState>)->core::Result<Option<serde_json::Value>>{
     let f=tauri::async_runtime::spawn_blocking(||{
-        let path=match rfd::FileDialog::new().add_filter("Verified PTRFIT / Linked asset",&["ptrfit","ptrasset"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+        let path=match rfd::FileDialog::new().add_filter("Verified PTRFIT / Linked asset",&["ptrfit","ptrasset"]).pick_file(){Some(p)=>p,None=>return Ok::<_,String>(None)};
         let bytes=core::catalog::read_local(&path)?;
         if bytes.starts_with(b"PTRASST1"){
             let a=LinkedAsset::decode(&bytes)?;

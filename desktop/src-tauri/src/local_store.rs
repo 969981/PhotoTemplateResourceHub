@@ -60,9 +60,12 @@ impl Store{
   tx.commit().map_err(err)?;self.active=None;Ok(self.get(&id)?.info.clone())
  }
  pub fn save_authored(&mut self,base:&crate::recipe_editor::Draft,changes:&BTreeMap<String,f64>,name:&str)->Result<LocalInfo>{
-  let name=crate::recipe_editor::validate_name(name)?;let draft=base.edited(changes)?;let data=draft.cube()?;
+  self.save_authored_full(base,changes,None,name)
+ }
+ pub fn save_authored_full(&mut self,base:&crate::recipe_editor::Draft,changes:&BTreeMap<String,f64>,shape:Option<&crate::recipe_editor::Shape>,name:&str)->Result<LocalInfo>{
+  let name=crate::recipe_editor::validate_name(name)?;let draft=base.edited_full(changes,shape)?;let data=draft.cube()?;
   let l=catalog::parse_local(&data,&name,"cube")?;let id=l.info.id.clone();let fingerprint=draft.token()?;
-  let report=serde_json::to_string(&serde_json::json!({"schema_version":"1.0","algorithm":crate::recipe_editor::ALGORITHM,"name":name,"recipe_sha256":fingerprint,"draft":draft,"base":base,"changes":changes,"local_id":id})).map_err(err)?;
+  let report=serde_json::to_string(&serde_json::json!({"schema_version":"1.0","algorithm":crate::recipe_editor::ALGORITHM,"name":name,"recipe_sha256":fingerprint,"draft":draft,"base":base,"changes":changes,"shape":shape,"local_id":id})).map_err(err)?;
   let tx=self.db.transaction().map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO local_lut(id,name,format,size,payload) VALUES(?1,?2,'cube',?3,?4)",params![id,name,l.info.size,data]).map_err(err)?;
   tx.execute("INSERT OR IGNORE INTO authored_recipe VALUES(?1,?2,?3,?4)",params![id,fingerprint,name,report]).map_err(err)?;
@@ -153,6 +156,16 @@ mod tests{
   assert_eq!(store.save_authored(&d,&changes,"自定义暖色").unwrap().id,a.id);
   let report=store.authored_reports(&a.id).unwrap();assert_eq!(report.len(),1);assert_eq!(report[0]["draft"]["parameters"]["exposure"],0.4);assert_eq!(report[0]["base"]["parameters"]["exposure"],0.);
   assert!(store.save_authored(&d,&changes,"  ").is_err());assert_eq!(store.list().unwrap().len(),1);
+ }
+ #[test]fn authored_shape_save_matches_export(){
+  let mut store=Store::open(Path::new(":memory:")).unwrap();let d=crate::recipe_editor::Draft::new("neutral").unwrap();
+  let shape=crate::recipe_editor::Shape{hsl:vec![recipe_core::Band{center:120.,width:50.,hue:12.,saturation:-0.2,lightness:0.03}],curves:recipe_core::Curves{r:Some(vec![[0.,0.],[0.5,0.55],[1.,1.]]),..Default::default()}};
+  let changes=BTreeMap::from([("exposure".into(),0.2)]);
+  let result=d.edited_full(&changes,Some(&shape)).unwrap();let local=store.save_authored_full(&d,&changes,Some(&shape),"我的配方").unwrap();
+  assert_eq!(local.id,format!("local:{:x}",Sha256::digest(result.cube().unwrap())));
+  let portable=crate::recipe_editor::Portable::new(&result,"我的配方").unwrap();
+  let recovered=crate::recipe_editor::Portable::decode(&serde_json::to_vec(&portable).unwrap()).unwrap();assert_eq!(recovered.draft.cube().unwrap(),result.cube().unwrap());
+  assert_eq!(store.authored_reports(&local.id).unwrap()[0]["draft"]["parameters"]["hsl"][0]["center"],120.);
  }
  #[test]fn persistent_dedup_hald_and_cube(){
   let d=std::env::temp_dir().join(format!("ptr-store-{}",std::process::id()));std::fs::create_dir_all(&d).unwrap();

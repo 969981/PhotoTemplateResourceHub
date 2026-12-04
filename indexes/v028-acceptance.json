@@ -1,0 +1,23 @@
+{
+  "revision": "aad1ccfd8a33aad451000083828526b9a609e95a",
+  "desktop": {
+    "run": 47036198690,
+    "artifact": 15686936012,
+    "bytes": 5123908,
+    "tests": 9,
+    "status": "passed"
+  },
+  "parity": {
+    "run": 47036198705,
+    "values": 94642500,
+    "max_absolute_error": 0
+  },
+  "runs": [
+    47036198690,
+    47036198765,
+    47036198751,
+    47036198705
+  ],
+  "all_passed": true,
+  "actual_webview_interaction": "not_tested"
+}

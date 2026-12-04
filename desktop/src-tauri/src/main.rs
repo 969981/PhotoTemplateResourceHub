@@ -11,7 +11,7 @@ struct AdapterState(Mutex<Option<core::template_adapter::Adapter>>);
 #[tauri::command]
 async fn inspect_template_adapter(state:State<'_,AdapterState>)->core::Result<Option<serde_json::Value>>{
  let result=tauri::async_runtime::spawn_blocking(||{
-  let p=match rfd::FileDialog::new().add_filter("Parametric templates",&["np3","NP3","ncp","NCP","xmp","json"]).add_filter("All files (extensionless Nikon)",&["*"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
+  let p=match rfd::FileDialog::new().add_filter("Parametric templates",&["np3","NP3","ncp","NCP","xmp","json","cube","png","tiff","tif"]).add_filter("All files (extensionless Nikon)",&["*"]).pick_file(){Some(p)=>p,None=>return Ok(None)};
   core::template_adapter::Adapter::read(&p).map(Some)
  }).await.map_err(|e|e.to_string())??;
  if let Some(a)=result{let report=serde_json::to_value(a.review()).map_err(|e|e.to_string())?;*state.0.lock().map_err(|e|e.to_string())?=Some(a);Ok(Some(report))}else{Ok(None)}
@@ -64,13 +64,13 @@ fn save_nikon_batch(state:State<'_,NikonBatchState>,local:State<'_,LocalState>,t
  let mut store=local.0.lock().map_err(|e|e.to_string())?;batch.save(&mut store,&token,confirmed)
 }
 #[tauri::command]
-async fn export_template_batch(state:State<'_,NikonBatchState>,token:String,confirmed:bool,formats:Vec<String>,size:usize)->core::Result<Option<core::nikon_batch::ExportSummary>>{
+async fn export_template_batch(state:State<'_,NikonBatchState>,token:String,confirmed:bool,formats:Vec<String>,size:usize,hald_level:usize)->core::Result<Option<core::nikon_batch::ExportSummary>>{
  if !confirmed{return Err("confirm conversion losses first".into());}
  let batch=state.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("no reviewed batch")?.clone();
  if batch.summary.token!=token{return Err("batch changed".into());}
  tauri::async_runtime::spawn_blocking(move||{
   let root=match rfd::FileDialog::new().pick_folder(){Some(p)=>p,None=>return Ok(None)};
-  batch.export(&root,&token,confirmed,&formats,size).map(Some)
+  batch.export(&root,&token,confirmed,&formats,size,hald_level).map(Some)
  }).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]

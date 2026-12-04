@@ -8,7 +8,7 @@ use std::{path::Path,io::Read,fmt::Write};
 pub const VERSION:&str="photo-template-adapter-v2";
 pub const NIKON_REVISION:&str="a7876cf5c5d6dfaf0199627fcf68ea39a242f01d";
 #[derive(Clone)]
-enum Engine{Xmp(xmp_core::Report),Recipe(recipe_editor::Draft)}
+enum Engine{Xmp(xmp_core::Report),Recipe(recipe_editor::Draft),Lut(std::sync::Arc<lut_core::Lut>)}
 #[derive(Clone)]
 pub struct Adapter{pub name:String,pub source_sha256:String,pub source_format:String,engine:Engine,pub detail:Value,pub losses:Vec<String>,nikon_xml:Option<String>}
 #[derive(Serialize)]
@@ -16,7 +16,7 @@ pub struct Review<'a>{pub version:&'static str,pub name:&'a str,pub source_sha25
 impl Adapter{
  pub fn read(path:&Path)->Result<Self>{
   let ext=path.extension().and_then(|x|x.to_str()).unwrap_or("").to_ascii_lowercase();
-  let max=match ext.as_str(){"np3"|"ncp"|""=>2_000_000,"xmp"=>8*1024*1024,"json"=>256*1024,_=>return Err("unsupported template extension".into())};
+  let max=match ext.as_str(){"np3"|"ncp"|""=>2_000_000,"xmp"=>8*1024*1024,"json"=>256*1024,"cube"|"png"|"tiff"|"tif"=>32*1024*1024,_=>return Err("unsupported template extension".into())};
   let mut data=Vec::new();std::fs::File::open(path).map_err(err)?.take(max as u64+1).read_to_end(&mut data).map_err(err)?;
   if data.len()>max{return Err("template exceeds size limit".into());}
   Self::from_bytes(path.file_name().ok_or("invalid filename")?.to_string_lossy().into_owned(),&ext,&data)
@@ -49,6 +49,15 @@ impl Adapter{
     if p.report.monochrome.is_some(){losses.push("黑白使用独立显示RGB混色近似，非Adobe原版灰度算法".into());}
     losses.push("仅映射支持的全局色彩参数；未支持和拒绝属性见报告，不复现 Adobe 原版效果".into());
     ("XMP".into(),Engine::Xmp(p.report.clone()),json!({"xmp_algorithm":p.report.algorithm,"mapped":p.report.mapped,"unsupported":p.report.unsupported,"rejected":p.report.rejected}))
+   },
+   "cube"|"png"|"tiff"|"tif"=>{
+    let fmt=if kind=="cube"{"cube"}else{"hald"};
+    let l=crate::catalog::parse_local(data,&name,fmt)?.lut;
+    let(min,max)=l.domain();
+    losses.push("LUT 只保存数值颜色映射，不推断原始摄影参数或色彩配置；Hald 输入按数值像素读取".into());
+    losses.push("重采样及 Hald 16位量化存在误差；Hald 不支持非标准域及越界输出".into());
+    let detail=json!({"source_grid":l.size(),"domain_min":min,"domain_max":max,"color_space_assumption":"display RGB; source profile not inferred"});
+    (if fmt=="cube"{"CUBE".into()}else{"Hald".into()},Engine::Lut(std::sync::Arc::new(l)),detail)
    },
    "json"=>{
     let p=recipe_editor::Portable::decode(data)?;
@@ -123,10 +132,17 @@ impl Adapter{
   if ![17,33,65].contains(&n){return Err("unsupported grid size".into());}
   match &self.engine{
    Engine::Recipe(d)=>d.cube_size(n),
+   Engine::Lut(l)=>crate::lut_conversion::convert(l,"cube",n).map(|(bytes,_)|bytes),
    Engine::Xmp(r)=>{
     let l=r.generate_lut(n)?;let mut text=format!("LUT_3D_SIZE {n}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
     for [r,g,b] in l.samples(){writeln!(&mut text,"{r:.6} {g:.6} {b:.6}").map_err(err)?;}Ok(text.into_bytes())
    }
+  }
+ }
+ pub fn convert_lut(&self,target:&str,size:usize)->Result<(Vec<u8>,crate::lut_conversion::Audit)>{
+  match &self.engine{
+   Engine::Lut(l)=>crate::lut_conversion::convert(l,target,size),
+   _=>{let bytes=self.cube(33)?;let l=lut_core::Lut::parse_cube(std::str::from_utf8(&bytes).map_err(err)?)?;crate::lut_conversion::convert(&l,target,size)}
   }
  }
  pub fn export_bytes(&self,format:&str,size:usize)->Result<Vec<u8>>{

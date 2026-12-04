@@ -1,5 +1,6 @@
 //! Red-fast 3D LUT, trilinear sampling, and Hald layout conversion.
 pub mod fingerprint;
+pub mod resample;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lut {
     size: usize,

@@ -1,0 +1,19 @@
+{
+  "revision": "7dd81a7e020ea7e39c71d3cf09dcc0e2bb677aaf",
+  "run": 47274718092,
+  "artifact": 15812253556,
+  "eligible": 10921,
+  "mutations": 32401,
+  "exact_restores": 32401,
+  "roundtrip_exact": 264,
+  "curve": {
+    "present": 139,
+    "exact": 103,
+    "mutated": 139,
+    "samples": 35723,
+    "max_abs": 4027,
+    "rmse": 319.4891023338535,
+    "baked_rmse": 0.0017219231318491995
+  },
+  "vendor_equivalence_validated": false
+}

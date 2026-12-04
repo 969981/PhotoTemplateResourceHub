@@ -399,9 +399,9 @@ $("nikonBatchSave").onclick=()=>exclusive(async()=>{
 
 $("batchExport").onclick=()=>exclusive(async()=>{
  if(!nikonBatch||!$("nikonBatchConsent").checked)return;
- const formats=["native","xmp","cube","json"].filter(k=>$("batchFormat-"+k).checked);
+ const formats=["native","xmp","cube","json","png","tiff"].filter(k=>$("batchFormat-"+k).checked);
  if(!formats.length){status("请选择至少一种导出格式");return;}
- const r=await invoke("export_template_batch",{token:nikonBatch.token,confirmed:true,formats,size:Number($("batchExportSize").value)});
+ const r=await invoke("export_template_batch",{token:nikonBatch.token,confirmed:true,formats,size:Number($("batchExportSize").value),haldLevel:Number($("batchHaldLevel").value)});
  if(!r)return;$("nikonBatchConsent").checked=false;
  $("nikonBatchSummary").textContent="导出 "+r.written+"，不支持 "+r.skipped+"，失败 "+r.failed+"；目录 "+r.directory+"；已写 manifest.json";
  for(const item of r.entries.filter(e=>e.status!=="written")){const p=document.createElement("p");p.textContent=item.source_name+" → "+item.target+"："+item.status;$("nikonBatchRows").append(p)}

@@ -1,7 +1,7 @@
 import {EditHistory} from "./edit-history.mjs";
 const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
-let inverseSession=null,inverseParams=null;
+let inverseSession=null,inverseParams=null,inverseXmpReview=null;
 const inverseHistory=new EditHistory(50);let inverseRevision=0;
 let recipes=[],selected="korean-cream-v2",session=false,busy=false,localCubes=[],request=0,timer,thumbPage=0,thumbGeneration=0,pendingXmp=null,xmpChanges={},xmpCurves={},draftRevision=0,authoredDraft=null,authoredChanges={},authoredRevision=0,authoredShape=null;
 const authoredHistory=new EditHistory(50);let authoredTimer,authoredInFlight=false,authoredQueued=false;
@@ -420,11 +420,11 @@ function renderDictionary(){
 $("paramSearch").oninput=renderDictionary;$("paramFormat").onchange=renderDictionary;
 $("paramLoad").onclick=()=>exclusive(async()=>{const r=await invoke("parameter_dictionary");dictionaryRows=r.entries;renderDictionary()});
 
-function inverseEnabled(){for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
+function inverseEnabled(){const current=!!inverseXmpReview&&inverseXmpReview.revision===inverseRevision;if(!current){$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";}const valid=current&&!busy;$("inverseXmpReview").disabled=busy||!inverseSession;$("inverseXmpConsent").disabled=!valid;$("inverseXmpSave").disabled=$("inverseXmpReport").disabled=!valid||!$("inverseXmpConsent").checked;for(const id of ["inverseReset","inversePreview","inverseSave","inverseCube"])$(id).disabled=!inverseSession||busy;$("inverseUndo").disabled=busy||!inverseSession||!inverseHistory.past.length;$("inverseRedo").disabled=busy||!inverseSession||!inverseHistory.future.length;for(const input of $("inverseFields").querySelectorAll("input"))input.disabled=busy;$("inverseStrength").disabled=busy||!inverseSession;$( "inverseBegin").disabled=busy||!$("inverseConsent").checked;$("inverseOpen").disabled=busy;}
 function inverseRecord(){
  if(!inverseSession)return;
  inverseHistory.record({parameters:inverseParams,strength:Number($("inverseStrength").value)});
- inverseRevision++;$("inverseImage").removeAttribute("src");inverseEnabled();
+ inverseXmpReview=null;$("inverseXmpConsent").checked=false;$("inverseXmpAudit").textContent="";inverseRevision++;$("inverseImage").removeAttribute("src");inverseEnabled();
 }
 function inverseRestore(s){
  if(!s)return;inverseParams=structuredClone(s.parameters);$("inverseStrength").value=s.strength;$("inverseAmount").textContent=s.strength+"%";inverseFields();
@@ -488,3 +488,16 @@ $("inversePreview").onclick=()=>inverseRun(async()=>{if(!inverseSession)return;c
 function inverseExport(format){return inverseRun(async()=>{if(!inverseSession)return;const ok=await invoke("export_inverse_fit",{...inverseArgs(),format,size:Number($("inverseSize").value)});$("inverseStatus").textContent=ok?"导出成功":"取消导出";});}
 $("inverseSave").onclick=()=>inverseExport("ptrfit");$("inverseCube").onclick=()=>inverseExport("cube");
 inverseEnabled();
+
+$("inverseXmpConsent").onchange=inverseEnabled;
+$("inverseXmpReview").onclick=()=>inverseRun(async()=>{
+ const rev=inverseRevision;const r=await invoke("review_inverse_xmp",inverseArgs());
+ if(rev!==inverseRevision)return;inverseXmpReview={revision:rev,digest:r.digest};$("inverseXmpConsent").checked=false;
+ const a=r.audit,m=a[a.selected];$("inverseXmpAudit").textContent="选中方案："+a.selected+"\nRGB RMSE: "+m.rgb_rmse.toFixed(6)+"\n平均 ΔE00: "+m.delta_e_mean.toFixed(4)+"\nP95 ΔE00: "+m.delta_e_p95.toFixed(4)+"\n"+[...a.losses,...a.export.losses].join("\n");inverseEnabled();
+});
+function inverseXmpExport(format){return inverseRun(async()=>{
+ if(!inverseXmpReview||inverseXmpReview.revision!==inverseRevision||!$("inverseXmpConsent").checked)return;
+ const ok=await invoke("export_inverse_xmp",{...inverseArgs(),digest:inverseXmpReview.digest,confirmed:true,format});
+ $("inverseStatus").textContent=ok?"近似转换文件已另存":"取消导出";
+});}
+$("inverseXmpSave").onclick=()=>inverseXmpExport("xmp");$("inverseXmpReport").onclick=()=>inverseXmpExport("json");

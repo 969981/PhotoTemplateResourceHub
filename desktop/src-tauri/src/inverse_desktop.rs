@@ -148,10 +148,10 @@ pub async fn native_profile_convert(format:String,confirmed:bool)->core::Result<
     if !["ptrrgb","original","repack"].contains(&format.as_str()){return Err("unsupported native archive operation".into());}
     tauri::async_runtime::spawn_blocking(move||{
         use xmp_core::native_archive::NativeArchive;
-        let path=match rfd::FileDialog::new().add_filter("Native Profile / Archive",&["xmp","ptrrgb"]).pick_file(){Some(p)=>p,None=>return Ok(false)};
+        let path=match rfd::FileDialog::new().add_filter("Native Profile / Archive",&["xmp","ptrrgb","ptrasset"]).pick_file(){Some(p)=>p,None=>return Ok(false)};
         let bytes=core::catalog::read_local(&path)?;
         let archive=match path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase().as_str(){
-            "xmp"=>NativeArchive::from_xmp(&bytes)?,"ptrrgb"=>NativeArchive::decode(&bytes)?,_=>return Err("unsupported native file".into())};
+            "xmp"=>NativeArchive::from_xmp(&bytes)?,"ptrrgb"=>NativeArchive::decode(&bytes)?,"ptrasset"=>LinkedAsset::decode(&bytes)?.native,_=>return Err("unsupported native file".into())};
         let (ext,data)=match format.as_str(){
             "ptrrgb"=>("ptrrgb",archive.encode()?),
             "original"=>("xmp",archive.source_bytes().to_vec()),

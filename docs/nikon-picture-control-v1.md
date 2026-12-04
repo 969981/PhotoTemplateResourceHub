@@ -114,3 +114,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - roxmltree 解析 RDF Description 属性/子节点、ToneCurvePV2012；拒绝 DTD/ENTITY、超大 XML、冲突属性与非法曲线。from-xmp INPUT TEMPLATE OUTPUT --strict|--relaxed [--experimental-curve]，输出 JSON 报告。模板无修改则完整字节保留；严格模式拒绝未映射/不适用参数。曲线写入仅显式实验开关、默认 Levels 或无曲线模板，2..20 点。
 - classic-xmp INPUT OUTPUT --approximate 移植经典部分导出（仅候选对比度/饱和度、单色灰度、16 点 LUT），不声称视觉一致或支持经典回写。
 - CI 比较两套语料普通/baked XMP 无操作回写，逐项 XMP 数值变异、适用曲线修改和经典部分导出的 Python/Rust 映射与完整字节。
+
+## V2.7 Tauri 桌面接入（首版）
+
+- 原摄影工作台新增 Nikon 预设编辑器独立 dialog；原图、LUT、自主配方功能不改。通过原生文件对话框读取 NP3/NCP（含无扩展名），2 MB 上限；经典只读、Flexible Color 基础/HSL/分级、名称、已有备注可编辑，曲线互斥参数禁用。原始 Tag JSON 可查看。
+- 后端 NikonState/Draft 独立保存原始与当前容器，以 SHA-256 token 校验草稿版本；应用、恢复、另存、JSON、近似 XMP 导出；只创建新文件，失败清理，不修改源文件。未应用修改阻止导出。曲线暂为只读，图像渲染不在此版本范围。
+- Windows 构建增加前端语法检查及 Nikon 文档；新增后端会话测试。实际 GUI 点击与相机导入尚待实测。

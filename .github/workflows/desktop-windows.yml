@@ -21,6 +21,7 @@ jobs:
       - run: python -m pip install pillow==11.3.0
       - run: python desktop/make_icon.py
       - run: node --check desktop/ui/studio.mjs
+      - run: node --check desktop/ui/nikon-editor.mjs
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
       - run: cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
       - shell: pwsh
@@ -28,6 +29,7 @@ jobs:
           New-Item -ItemType Directory -Force build/desktop-package | Out-Null
           Copy-Item desktop/src-tauri/target/release/photo-studio.exe build/desktop-package/
           Copy-Item docs/desktop-v028.md build/desktop-package/README.md
+          Copy-Item docs/nikon-picture-control-v1.md build/desktop-package/NIKON.md
           (Get-FileHash build/desktop-package/photo-studio.exe -Algorithm SHA256).Hash | Set-Content build/desktop-package/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:

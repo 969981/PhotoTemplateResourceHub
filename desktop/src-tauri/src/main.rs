@@ -159,8 +159,32 @@ async fn export_edit(state:State<'_,AppState>,edit:Edit)->core::Result<bool>{
   core::save_edit(&s,&edit,&p)?;Ok(true)
  }).await.map_err(|e|e.to_string())?
 }
-fn main(){tauri::Builder::default().manage(AppState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
+
+#[tauri::command]
+async fn nikon_open(state:State<'_,core::nikon_editor::NikonState>)->core::Result<Option<serde_json::Value>>{
+ let next=tauri::async_runtime::spawn_blocking(||{match rfd::FileDialog::new().set_title("选择 Nikon Picture Control 文件").pick_file(){Some(p)=>core::nikon_editor::Draft::open(&p).map(Some),None=>Ok(None)}}).await.map_err(|e|e.to_string())??;
+ if let Some(d)=next{let review=d.review()?;*state.0.lock().map_err(|e|e.to_string())?=Some(d);Ok(Some(review))}else{Ok(None)}
+}
+#[tauri::command]
+fn nikon_edit(state:State<'_,core::nikon_editor::NikonState>,token:String,request:nikon_core::EditRequest)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.as_mut().ok_or("请先导入 Nikon 预设")?.edit(&token,&request)
+}
+#[tauri::command]
+fn nikon_reset(state:State<'_,core::nikon_editor::NikonState>,token:String)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.as_mut().ok_or("请先导入 Nikon 预设")?.reset(&token)
+}
+#[tauri::command]
+async fn nikon_save(state:State<'_,core::nikon_editor::NikonState>,token:String,format:String,bake:bool)->core::Result<bool>{
+ let bytes=state.0.lock().map_err(|e|e.to_string())?.as_ref().ok_or("请先导入 Nikon 预设")?.output(&token,&format,bake)?;
+ tauri::async_runtime::spawn_blocking(move||{
+  let p=match rfd::FileDialog::new().add_filter("Nikon export",&[format.as_str()]).set_file_name(format!("nikon-edited.{format}")).save_file(){Some(p)=>p,None=>return Ok(false)};
+  if p.extension().and_then(|s|s.to_str()).map(|s|s.eq_ignore_ascii_case(&format))!=Some(true){return Err("文件扩展名不匹配".into());}
+  core::nikon_editor::save_new(&p,&bytes)?;Ok(true)
+ }).await.map_err(|e|e.to_string())?
+}
+
+fn main(){tauri::Builder::default().manage(AppState::default()).manage(core::nikon_editor::NikonState::default()).manage(PendingXmp::default()).manage(AuthoredState::default()).setup(|app|{
  let dir=app.path().app_data_dir()?;std::fs::create_dir_all(&dir)?;
  let store=core::local_store::Store::open(&dir.join("local-luts.sqlite")).map_err(std::io::Error::other)?;
  app.manage(LocalState(Mutex::new(store)));Ok(())
- }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}
+ }).manage(CatalogState(Mutex::new(core::catalog::init().expect("catalog initialization failed")))).invoke_handler(tauri::generate_handler![nikon_open,nikon_edit,nikon_reset,nikon_save,begin_recipe,preview_recipe,save_recipe,authored_reports,cancel_recipe,list_categories,search_catalog,import_cube,inspect_xmp,confirm_xmp,preview_xmp,cancel_xmp,xmp_reports,reopen_xmp,list_local,list_recipes,open_photo,open_raw_photo,render_style_thumbnails,render_preview,export_photo,export_edit,import_edit]).run(tauri::generate_context!()).expect("desktop runtime failed");}

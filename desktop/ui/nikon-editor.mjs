@@ -199,7 +199,7 @@ function clearStyleMap(){
  styleSnapshot=null;heatOrder=[];projectionHits=[];
  $("nikonStyleMap").hidden=true;
  $("nikonStyleSummary").textContent="";
- $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();$("nikonCalibrationResult").textContent="";$("nikonCalibrationTable").replaceChildren();
+ $("nikonStyleGroups").replaceChildren();$("nikonStyleSuggestions").replaceChildren();$("nikonZeroResults").replaceChildren();$("nikonMigrationSummary").textContent="";$("nikonMigrationSweep").replaceChildren();$("nikonMigrationPairs").replaceChildren();$("nikonCalibrationResult").textContent="";$("nikonCalibrationTable").replaceChildren();clearScan();
 }
 function mapOption(select,value,label){const o=document.createElement("option");o.value=String(value);o.textContent=label;select.append(o)}
 function drawHeat(){
@@ -300,7 +300,7 @@ $("nikonMigrationExport").onclick=()=>run(async()=>{const ok=await invoke("nikon
 $("nikonResponseAudit").onclick=()=>run(async()=>{const r=await invoke("nikon_response_audit");calibrationTable(["参数","类别","低值 RMS","高值 RMS","跨度 RMS"],r.rows.map(v=>[v.field,v.block,v.low_vs_baseline.rms.toFixed(6),v.high_vs_baseline.rms.toFixed(6),v.low_vs_high.rms.toFixed(6)]));$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("实验参数响应 "+r.responsive_fields+"/"+r.fields+" · 非相机误差")});
 $("nikonBaseEvidence").onclick=()=>run(async()=>{const r=await invoke("nikon_base_evidence");calibrationTable(["配方","基础码","名称","滤镜原始值"],r.rows.map(v=>[v.name,v.base_code,v.base_name??"未确认",v.filter.raw??"—"]));$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("经典证据 "+r.classic_count+" 项 · 未知基础 "+r.unknown_base_count)});
 
-function calibrationTable(headers,rows){
+function calibrationTable(headers,rows){clearScan();
  const table=document.createElement("table"),head=document.createElement("tr");
  for(const label of headers){const th=document.createElement("th");th.textContent=label;head.append(th)}table.append(head);
  for(const values of rows){const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=String(v);tr.append(td)}table.append(tr)}
@@ -311,4 +311,36 @@ $("nikonInteractionAudit").onclick=()=>run(async()=>{
  calibrationTable(["参数 A","参数 B","交互 RMS","最大残差","超阈值数量"],r.rows.map(v=>[v.factor_a.field,v.factor_b.field,v.interaction_rms.toFixed(6),v.max_abs_residual.toFixed(6),v.values_above_0_0001]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("双参数交互 "+r.pairs+" 对 / "+r.evaluations+" 次计算 · 非相机误差")
 });
+
+let scanSnapshot=null;
+function clearScan(){scanSnapshot=null;$("nikonScanPanel").hidden=true;$("nikonScanTable").replaceChildren();}
+function drawScan(){
+ if(!scanSnapshot)return;
+ const row=scanSnapshot.rows[Number($("nikonScanField").value)];if(!row)return;
+ const c=$("nikonScanChart"),ctx=c.getContext("2d"),w=c.width,h=c.height,pad=44;
+ ctx.clearRect(0,0,w,h);const max=Math.max(1e-9,...row.points.flatMap(p=>[p.baseline_rms,p.adjacent_rms??0,p.endpoint_chord_residual_rms]));
+ const x=p=>pad+(p.value-row.range[0])/(row.range[1]-row.range[0])*(w-2*pad),y=v=>h-pad-v/max*(h-2*pad);
+ ctx.font="11px sans-serif";ctx.strokeStyle="#64748b";ctx.fillStyle="#dce4ed";
+ for(let k=0;k<=4;k++){const v=max*k/4,yy=y(v);ctx.beginPath();ctx.moveTo(pad,yy);ctx.lineTo(w-pad,yy);ctx.stroke();ctx.fillText(v.toFixed(4),2,yy+3)}
+ for(const p of row.points){ctx.fillText(String(p.value),x(p)-12,h-pad+17);}
+ for(const [key,color] of [["baseline_rms","#68a9e2"],["adjacent_rms","#e7b15f"],["endpoint_chord_residual_rms","#c69ae4"]]){
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.beginPath();let start=true;
+  for(const p of row.points){const v=p[key];if(v===null)continue;if(start){ctx.moveTo(x(p),y(v));start=false;}else ctx.lineTo(x(p),y(v));}
+  ctx.stroke();for(const p of row.points){if(p[key]===null)continue;ctx.beginPath();ctx.arc(x(p),y(p[key]),3,0,Math.PI*2);ctx.fill()}
+ }
+ $("nikonScanLegend").textContent="蓝：相对基准 RMS；橙：与前一采样点 RMS；紫：端点弦线残差。"+row.units+"；"+(row.cyclic_hue?"色相为循环量，端点弦线仅作描述。":"端点占用不是内部截断证明。");
+ const table=document.createElement("table"),head=document.createElement("tr");
+ for(const label of ["参数值","基准 RMS","相邻 RMS/单位","弦线残差","低/高边界通道"]){const th=document.createElement("th");th.textContent=label;head.append(th)}table.append(head);
+ for(const p of row.points){const tr=document.createElement("tr");for(const v of [p.value,p.baseline_rms.toFixed(6),p.adjacent_rms_per_unit?.toFixed(6)??"—",p.endpoint_chord_residual_rms.toFixed(6),p.low_boundary_channels===null?"—":p.low_boundary_channels+" / "+p.high_boundary_channels]){const td=document.createElement("td");td.textContent=String(v);tr.append(td)}table.append(tr)}
+ $("nikonScanTable").replaceChildren(table);
+}
+$("nikonScanField").onchange=drawScan;
+$("nikonResponseScan").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_response_scan");
+ calibrationTable(["参数","类别","最大基准 RMS","最大弦线残差","平坦区间"],r.rows.map(v=>[v.field,v.block,v.max_baseline_rms.toFixed(6),v.max_chord_residual_rms.toFixed(6),v.flat_intervals]));
+ scanSnapshot=r;const select=$("nikonScanField");select.replaceChildren();for(const [i,row] of r.rows.entries())mapOption(select,i,row.field);
+ $("nikonScanPanel").hidden=false;drawScan();$("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);
+ status("九级扫描 "+r.fields+" 项 / "+r.evaluations+" 次 · 非相机标定")
+});
+
 controls();

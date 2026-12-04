@@ -111,6 +111,59 @@ pub fn interactions()->Result<Value>{
  Ok(json!({"algorithm":"nikon-factorial-response-v1","pairs":rows.len(),"evaluations":rows.len()*4,"rgb_pairs":11,"spatial_pairs":3,"residual_threshold":0.0001,"pairs_with_residual_above_threshold":above,"rows":rows,"warning":"Four-corner synthetic response tests. Residual = f(high,high) - f(high,low) - f(low,high) + f(low,low). Nonzero may reflect clipping, quantization, or nonlinear stages. RGB and spatial units are not comparable; this is not Nikon camera calibration."}))
 }
 
+
+const SIGNED:[f64;9]=[-100.,-75.,-50.,-25.,0.,25.,50.,75.,100.];
+const HUE:[f64;9]=[0.,45.,90.,135.,180.,225.,270.,315.,360.];
+const BLEND:[f64;9]=[0.,12.,25.,38.,50.,62.,75.,88.,100.];
+const SHARP:[f64;9]=[-3.,-1.5,0.,1.5,3.,4.5,6.,7.5,9.];
+const DETAIL_RANGE:[f64;9]=[-5.,-3.75,-2.5,-1.25,0.,1.25,2.5,3.75,5.];
+/// Nine samples including each declared endpoint. Not an exhaustive scan of
+/// every integer or quarter-step. Measure output boundary occupancy, not
+/// whether a specific internal clipping stage was triggered.
+fn scan_case(c:&Container,baseline:&[f32],key:&str,block:&str,levels:&[f64;9],color:bool,space:bool,center:f64)->Result<Value>{
+ let response=if space{detail}else{rgb};
+ let mut vectors=Vec::with_capacity(levels.len());
+ for &v in levels{vectors.push(response(&perturb(c,key,v,color)?)?);}
+ let mut points=Vec::new();let mut max_residual=0.0f64;let mut max_rms=0.0f64;let mut flat=0usize;
+ let first=&vectors[0];let last=&vectors[8];let span=levels[8]-levels[0];
+ for (i,values) in vectors.iter().enumerate(){
+  let from_baseline=metrics(baseline,values)?;
+  let rms=from_baseline["rms"].as_f64().ok_or("missing RMS")?;
+  max_rms=max_rms.max(rms);
+  let fraction=(levels[i]-levels[0])/span;
+  let residual=(values.iter().zip(first).zip(last).map(|((&v,&a),&b)|{
+   let expected=f64::from(a)+(f64::from(b)-f64::from(a))*fraction;
+   (f64::from(v)-expected).powi(2)
+  }).sum::<f64>()/values.len()as f64).sqrt();
+  max_residual=max_residual.max(residual);
+  let adjacent=if i==0{None}else{Some(metrics(&vectors[i-1],values)?)};
+  let step_rms=adjacent.as_ref().and_then(|x|x["rms"].as_f64());
+  if step_rms==Some(0.){flat+=1;}
+  let low=values.iter().filter(|&&v|v<=0.000001).count();
+  let high=values.iter().filter(|&&v|v>=0.999999).count();
+  points.push(json!({"value":levels[i],"baseline_rms":rms,"adjacent_rms":step_rms,"adjacent_rms_per_unit":step_rms.map(|v|v/(levels[i]-levels[i-1])),"endpoint_chord_residual_rms":residual,"low_boundary_channels":if space{None}else{Some(low)},"high_boundary_channels":if space{None}else{Some(high)},"channel_count":values.len()}));
+ }
+ Ok(json!({"field":key,"block":block,"baseline_value":center,"range":[levels[0],levels[8]],"points":points,"max_baseline_rms":max_rms,"max_chord_residual_rms":max_residual,"flat_intervals":flat,"endpoint_rms":metrics(first,last)?["rms"],"cyclic_hue":block=="grading"&&key.ends_with(".hue"),"units":if space{"V2 encoded spatial probes"}else{"normalized display RGB channel values"},"baseline_context":if block=="grading"{"three zones chroma 30, hues 40/150/250, blending 50"}else{"neutral fixture"}}))
+}
+pub fn response_scan()->Result<Value>{
+ let neutral=fixture(false);let graded=fixture(true);
+ let rgb0=rgb(&neutral)?;let rgb1=rgb(&graded)?;let spatial0=detail(&neutral)?;
+ let mut rows=Vec::new();
+ for (key,_)in BASE{rows.push(scan_case(&neutral,&rgb0,key,"global",&SIGNED,false,false,0.)?);}
+ for channel in CHANNELS{for field in ["hue","chroma","brightness"]{rows.push(scan_case(&neutral,&rgb0,&format!("blender.{channel}.{field}"),"hsl",&SIGNED,true,false,0.)?);}}
+ for (i,zone)in ZONES.into_iter().enumerate(){
+  rows.push(scan_case(&graded,&rgb1,&format!("grading.{zone}.hue"),"grading",&HUE,true,false,[40.,150.,250.][i])?);
+  rows.push(scan_case(&graded,&rgb1,&format!("grading.{zone}.chroma"),"grading",&SIGNED,true,false,30.)?);
+  rows.push(scan_case(&graded,&rgb1,&format!("grading.{zone}.brightness"),"grading",&SIGNED,true,false,0.)?);
+ }
+ rows.push(scan_case(&graded,&rgb1,"grading.blending","grading",&BLEND,true,false,50.)?);
+ rows.push(scan_case(&graded,&rgb1,"grading.balance","grading",&SIGNED,true,false,0.)?);
+ for (key,_)in DETAIL{rows.push(scan_case(&neutral,&spatial0,key,"spatial",if key=="sharpening"{&SHARP}else{&DETAIL_RANGE},false,true,0.)?);}
+ let responsive=rows.iter().filter(|r|r["max_baseline_rms"].as_f64().unwrap_or(0.)>0.).count();
+ let flat=rows.iter().map(|r|r["flat_intervals"].as_u64().unwrap_or(0)).sum::<u64>();
+ Ok(json!({"algorithm":"nikon-nine-level-response-v1","fields":rows.len(),"levels_per_field":9,"evaluations":rows.len()*9,"responsive_fields":responsive,"flat_intervals":flat,"rows":rows,"warning":"Nine-level sampled range, not every allowed step. Chord residual measures deviation from linear interpolation of endpoint vectors; cyclic hue is periodic, not a scalar linearity claim. Boundary occupancy is not proof of clipping. RGB and spatial units differ. Synthetic renderer only; not Nikon camera calibration."}))
+}
+
 /// A read-only raw evidence inventory. A valid filter enum alone is not
 /// proof that an unknown classic base is an actual monochrome profile.
 pub fn classic_evidence(items:&[(String,Vec<u8>)])->Result<Value>{
@@ -152,6 +205,19 @@ pub fn classic_evidence(items:&[(String,Vec<u8>)])->Result<Value>{
  }
  assert!(r["pairs_with_residual_above_threshold"].as_u64().unwrap()>0);
  println!("Nikon factorial corpus: pairs=14 evaluations=56 above_threshold={}",r["pairs_with_residual_above_threshold"]);
+ }
+ #[test]#[ignore="explicit nine-level response sweep"]fn full_response_scan(){
+ let r=response_scan().unwrap();assert_eq!(r["fields"],44);assert_eq!(r["evaluations"],396);assert_eq!(r["responsive_fields"],44);
+ for row in r["rows"].as_array().unwrap(){
+  let points=row["points"].as_array().unwrap();assert_eq!(points.len(),9);
+  assert_eq!(points[0]["value"],row["range"][0]);assert_eq!(points[8]["value"],row["range"][1]);
+  assert!(points.windows(2).all(|p|p[0]["value"].as_f64()<p[1]["value"].as_f64()));
+  assert!(points[0]["adjacent_rms"].is_null());assert!(points.iter().all(|p|p["baseline_rms"].as_f64().unwrap().is_finite()&&p["endpoint_chord_residual_rms"].as_f64().unwrap().is_finite()));
+  assert!(points[0]["endpoint_chord_residual_rms"].as_f64().unwrap()<1e-10);assert!(points[8]["endpoint_chord_residual_rms"].as_f64().unwrap()<1e-10);
+  if row["block"]=="spatial"{assert!(points.iter().all(|p|p["low_boundary_channels"].is_null()));}else{assert!(points.iter().all(|p|p["low_boundary_channels"].as_u64().unwrap()+p["high_boundary_channels"].as_u64().unwrap()<=14739));}
+  println!("Nikon response scan: {}",json!({"field":row["field"],"block":row["block"],"max_rms":row["max_baseline_rms"],"max_chord_residual":row["max_chord_residual_rms"],"flat_intervals":row["flat_intervals"],"endpoint_rms":row["endpoint_rms"]}));
+ }
+ println!("Nikon response scan corpus: fields=44 evaluations=396 responsive=44 flat_intervals={}",r["flat_intervals"]);
  }
  #[test]fn unknown_base_not_renamed(){
   let c=Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x300,payload:vec![8,15]},Record{tag:0xc00,payload:vec![132,0]}]};

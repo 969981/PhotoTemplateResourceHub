@@ -44,6 +44,7 @@ jobs:
           print(f"Nikon frontend bindings: {len(used)} IDs, {len(commands)} commands")
           PY
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib nikon_calibration::tests::full_response_scan -- --ignored --nocapture
       - uses: actions/checkout@v4
         with:
           repository: 969981/Nikon-Recipes

@@ -387,4 +387,10 @@ $("nikonAdaptiveFit").onclick=()=>run(async()=>{
  calibrationTable(["系数","目标","细化候选","范围归一化误差","局部响应 RMS"],r.coefficients.map((v,i)=>[v.field,v.target.toFixed(7),v.fitted.toFixed(7),v.normalized_range_error.toFixed(6),r.identifiability.response_rms[i].toFixed(6)]));
  $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("训练 ΔE00 "+r.training_before.toFixed(5)+" → "+r.coarse_training_after.toFixed(5)+" → "+r.training_after.toFixed(5)+" · 局部秩 "+r.identifiability.rank+"/4 · 合成数据")
 });
+
+$("nikonRobustness").onclick=()=>run(async()=>{
+ const r=await invoke("nikon_robustness");
+ calibrationTable(["扰动","训练 ΔE00 前/后","扰动留出 前/后","干净留出 前/后","最大系数范围误差"],r.cases.map(v=>[v.disturbance,v.training_before.toFixed(5)+" → "+v.training_after.toFixed(5),v.observed_holdout_before.toFixed(5)+" → "+v.observed_holdout_after.toFixed(5),v.clean_holdout_before.toFixed(5)+" → "+v.clean_holdout_after.toFixed(5),(100*v.max_normalized_coefficient_error).toFixed(3)+"%"]));
+ $("nikonCalibrationResult").textContent=JSON.stringify(r,null,2);status("三组确定性合成扰动实验完成 · 非原厂噪声标定")
+});
 controls();

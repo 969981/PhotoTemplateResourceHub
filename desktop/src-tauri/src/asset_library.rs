@@ -38,7 +38,7 @@ fn inspect(kind:&str,b:&[u8])->Result<Checked>{
    if b.len()>8*1024*1024{return Err("XMP too large".into());}
    let xml=std::str::from_utf8(b).map_err(err)?;
    // An RGBTable-bearing file must never silently fall back to a normal preset.
-   if xml.contains("RGBTable")||xml.contains("Table_"){
+   if xml.contains(":RGBTable")||xml.contains(" RGBTable")||xml.contains(":Table_")||xml.contains(" Table_"){
     let a=NativeArchive::from_xmp(b)?;
     ("PROFILE",json!({"native":a.metadata,"source_sha256":digest(b)}))
    }else{

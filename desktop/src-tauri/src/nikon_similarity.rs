@@ -19,6 +19,59 @@ pub fn distance(a:&[f32],b:&[f32])->Result<f64>{
  if !valid(a)||!valid(b){return Err("invalid feature vector".into());}
  Ok((a.iter().zip(b).map(|(a,b)|(f64::from(*a)-f64::from(*b)).powi(2)).sum::<f64>()/DIM as f64).sqrt())
 }
+
+pub const VERSION_V2:&str="nikon-full-rgb-spatial-probes-v2";
+pub const SPATIAL_DIM:usize=48;
+pub const DIM_V2:usize=DIM+SPATIAL_DIM;
+pub fn dimension(version:&str)->Result<usize>{
+ match version{VERSION=>Ok(DIM),VERSION_V2=>Ok(DIM_V2),_=>Err("unknown Nikon feature version".into())}
+}
+pub fn valid_version(v:&[f32],version:&str)->bool{
+ dimension(version).is_ok_and(|n|v.len()==n)&&v.iter().all(|x|x.is_finite()&&(0. ..=1.).contains(x))
+}
+/// Fixed neutral, opaque spatial target. Three horizontal bands have
+/// different stripe periods. Probe actual pixel changes on both sides of
+/// boundaries, independent of global color, not the raw slider numbers.
+fn spatial_response(bytes:&[u8])->Result<Vec<f32>>{
+ use image::{DynamicImage,ImageBuffer,Rgb};
+ let(p,_)=nikon_preview::spatial_parameters(bytes)?;
+ let src=ImageBuffer::from_fn(512,384,|x,y|{
+  let band=y/128;let period=[2,8,32][band as usize];
+  let value=if (x/period)%2==0{22000u16}else{42000u16};
+  Rgb([value;3])
+ });
+ let out=image_core::spatial::apply(DynamicImage::ImageRgb16(src.clone()),p,1.)?.into_rgb16();
+ let mut result=Vec::with_capacity(SPATIAL_DIM);
+ for (band,period) in [2u32,8,32].into_iter().enumerate(){
+  let y=64+128*band as u32;let edge=256;
+  for k in 0..16{
+   let offset=(k*period/8)as i32-period as i32;
+   let x=(edge+offset)as u32;
+   let d=(f32::from(out.get_pixel(x,y)[0])-f32::from(src.get_pixel(x,y)[0]))/65535.;
+   result.push((0.5+d*0.5).clamp(0.,1.));
+  }
+ }
+ Ok(result)
+}
+pub fn vector_version(name:&str,bytes:&[u8],version:&str)->Result<Vec<f32>>{
+ if version==VERSION{return vector(name,bytes)}
+ dimension(version)?;
+ let(cube,_)=nikon_preview::prepare_mode(name,bytes,17,"direct_full")?;
+ let lut=crate::catalog::parse_local(&cube,name,"cube")?.lut;
+ let mut result=Vec::with_capacity(DIM_V2);
+ for b in 0..5{for g in 0..5{for r in 0..5{result.extend(lut.sample_tetrahedral([r as f32/4.,g as f32/4.,b as f32/4.])?);}}}
+ for i in 0..17{result.extend(lut.sample_tetrahedral([i as f32/16.;3])?);}
+ result.extend(spatial_response(bytes)?);
+ if !valid_version(&result,version){return Err("invalid V2 vector".into());}
+ Ok(result)
+}
+pub fn distance_version(a:&[f32],b:&[f32],version:&str)->Result<f64>{
+ if version==VERSION{return distance(a,b)}
+ if !valid_version(a,version)||!valid_version(b,version){return Err("invalid versioned feature vector".into());}
+ let mean=|x:&[f32],y:&[f32]|x.iter().zip(y).map(|(a,b)|(f64::from(*a)-f64::from(*b)).powi(2)).sum::<f64>()/x.len() as f64;
+ Ok((0.8*mean(&a[..DIM],&b[..DIM])+0.2*mean(&a[DIM..],&b[DIM..])).sqrt())
+}
+
 pub fn thumbnail(name:&str,bytes:&[u8])->Result<(String,Value)>{
  // Fixed synthetic 144x96 RGB swatch card, not a user photo.
  let swatches=[[220,70,55],[230,160,85],[232,215,75],[85,175,100],[70,180,190],[65,105,220],[155,85,190],[205,85,155],[238,202,175],[160,108,78],[60,90,115],[180,200,215]];
@@ -36,16 +89,18 @@ pub fn thumbnail(name:&str,bytes:&[u8])->Result<(String,Value)>{
 pub struct StyleEntry{pub id:String,pub name:String,pub mode:String,pub category:String,pub vector:Vec<f32>}
 /// Stable complete-link greedy grouping in SHA order. All group members
 /// satisfy the threshold pairwise; cross-mode distances remain null.
-pub fn analyze(mut entries:Vec<StyleEntry>,threshold:f64)->Result<Value>{
+pub fn analyze(entries:Vec<StyleEntry>,threshold:f64)->Result<Value>{analyze_version(entries,threshold,VERSION)}
+pub fn analyze_version(mut entries:Vec<StyleEntry>,threshold:f64,version:&str)->Result<Value>{
+ let dim=dimension(version)?;
  use serde_json::json;
  use std::collections::BTreeMap;
  if !threshold.is_finite()||!(0.0..=0.20).contains(&threshold)||entries.len()>500{return Err("阈值须在0–0.20之间，最多500项".into());}
  entries.sort_by(|a,b|a.id.cmp(&b.id));
- if entries.windows(2).any(|p|p[0].id==p[1].id)||entries.iter().any(|v|!valid(&v.vector)){return Err("invalid analysis entries".into());}
+ if entries.windows(2).any(|p|p[0].id==p[1].id)||entries.iter().any(|v|!valid_version(&v.vector,version)){return Err("invalid analysis entries".into());}
  let n=entries.len();let mut matrix=vec![vec![None::<f64>;n];n];let mut comparable=0usize;let mut zero=0usize;let mut near=0usize;
  for i in 0..n{matrix[i][i]=Some(0.);for j in i+1..n{
   if entries[i].mode!=entries[j].mode{continue}
-  let d=distance(&entries[i].vector,&entries[j].vector)?;
+  let d=distance_version(&entries[i].vector,&entries[j].vector,version)?;
   matrix[i][j]=Some(d);matrix[j][i]=Some(d);comparable+=1;
   if d==0.{zero+=1;}if d<=threshold{near+=1;}
  }}
@@ -83,7 +138,7 @@ pub fn analyze(mut entries:Vec<StyleEntry>,threshold:f64)->Result<Value>{
    }
   }
  }
- Ok(json!({"algorithm":VERSION,"grouping":"deterministic-greedy-complete-link-v1","threshold":threshold,"dimension":DIM,"count":n,"comparable_pairs":comparable,"cross_mode_pairs":n.saturating_mul(n.saturating_sub(1))/2-comparable,"zero_distance_pairs":zero,"near_pairs":near,"entries":entries.iter().map(|e|json!({"sha256":e.id,"name":e.name,"mode":e.mode,"category":e.category})).collect::<Vec<_>>(),"matrix":matrix,"clusters":clusters,"suggestions":suggestions,"warning":"approximate RGB response only; zero distance is not binary equality; categories are suggestions, never auto-written"}))
+ Ok(json!({"algorithm":version,"grouping":"deterministic-greedy-complete-link-v1","threshold":threshold,"dimension":dim,"feature_blocks":if version==VERSION_V2{json!({"rgb":DIM,"spatial":SPATIAL_DIM,"rgb_weight":0.8,"spatial_weight":0.2})}else{json!({"rgb":DIM,"rgb_weight":1.0})},"count":n,"comparable_pairs":comparable,"cross_mode_pairs":n.saturating_mul(n.saturating_sub(1))/2-comparable,"zero_distance_pairs":zero,"near_pairs":near,"entries":entries.iter().map(|e|json!({"sha256":e.id,"name":e.name,"mode":e.mode,"category":e.category})).collect::<Vec<_>>(),"matrix":matrix,"clusters":clusters,"suggestions":suggestions,"warning":"experimental rendering response; V2 weights and thresholds are heuristic; zero distance is not binary equality; categories are suggestions, never auto-written"}))
 }
 
 
@@ -150,6 +205,15 @@ pub fn collision_detail(left:&[u8],right:&[u8])->Result<Value>{
  let a=sample("A",128);let b=sample("B",128);let c=sample("B",132);
  let m=collision_detail(&a,&b).unwrap();assert_eq!(m["classification"],"metadata_or_unresolved_binary_difference");assert_eq!(m["lut33"]["cube_equal"],true);
  let s=collision_detail(&b,&c).unwrap();assert_eq!(s["classification"],"unrepresented_semantic_difference");assert_eq!(s["lut17"]["cube_equal"],true);assert!(s["changed_tags"].as_array().unwrap().iter().any(|t|t["tag"]=="0x00000600"));
+ }
+ #[test]fn versioned_spatial_feature(){
+ use nikon_core::{Container,Record};
+ let sample=|clarity:u8|Container{records:vec![Record{tag:0x100,payload:b"0310".to_vec()},Record{tag:0x200,payload:b"Probe".to_vec()},Record{tag:0x300,payload:vec![0,32]},Record{tag:0x1e00,payload:vec![128,1]},Record{tag:0x700,payload:vec![clarity,4]}]}.serialize().unwrap();
+ let a=sample(128);let b=sample(148);
+ let x=vector_version("a",&a,VERSION_V2).unwrap();let y=vector_version("b",&b,VERSION_V2).unwrap();
+ assert_eq!(x.len(),474);assert_eq!(&x[..DIM],&y[..DIM]);assert_ne!(&x[DIM..],&y[DIM..]);
+ assert!(distance_version(&x,&y,VERSION_V2).unwrap()>0.);assert_eq!(distance_version(&x,&x,VERSION_V2).unwrap(),0.);
+ assert!(distance_version(&x,&y,VERSION).is_err());assert!(vector_version("a",&a,"invalid").is_err());
  }
  #[test]fn metric(){let a=vec![0.;DIM];let b=vec![1.;DIM];assert_eq!(distance(&a,&a).unwrap(),0.);assert_eq!(distance(&a,&b).unwrap(),1.);assert_eq!(distance(&a,&b),distance(&b,&a));assert!(distance(&a,&[0.]).is_err());}
 }

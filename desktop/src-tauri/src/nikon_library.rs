@@ -67,14 +67,15 @@ impl Store{
   self.get(id)?;let mut s=self.conn.prepare("SELECT parent_sha256 FROM nikon_derivations WHERE child_sha256=?1 ORDER BY parent_sha256").map_err(err)?;
   let rows=s.query_map([id],|r|r.get::<_,String>(0)).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;Ok(rows)
  }
- fn feature(&self,id:&str)->Result<(Vec<f32>,bool)>{
+ fn feature(&self,id:&str)->Result<(Vec<f32>,bool)>{self.feature_version(id,crate::nikon_similarity::VERSION)}
+ fn feature_version(&self,id:&str,version:&str)->Result<(Vec<f32>,bool)>{
   use crate::nikon_similarity as sim;
-  let(name,bytes)=self.get(id)?;
-  if let Some(raw)=self.conn.query_row("SELECT vector FROM nikon_feature_cache WHERE sha256=?1 AND algorithm=?2",params![id,sim::VERSION],|r|r.get::<_,String>(0)).optional().map_err(err)?{
-   if let Ok(v)=serde_json::from_str::<Vec<f32>>(&raw){if sim::valid(&v){return Ok((v,true));}}
+  sim::dimension(version)?;let(name,bytes)=self.get(id)?;
+  if let Some(raw)=self.conn.query_row("SELECT vector FROM nikon_feature_cache WHERE sha256=?1 AND algorithm=?2",params![id,version],|r|r.get::<_,String>(0)).optional().map_err(err)?{
+   if let Ok(v)=serde_json::from_str::<Vec<f32>>(&raw){if sim::valid_version(&v,version){return Ok((v,true));}}
   }
-  let v=sim::vector(&name,&bytes)?;if !sim::valid(&v){return Err("invalid generated vector".into());}
-  self.conn.execute("INSERT OR REPLACE INTO nikon_feature_cache VALUES(?1,?2,?3)",params![id,sim::VERSION,serde_json::to_string(&v).map_err(err)?]).map_err(err)?;
+  let v=sim::vector_version(&name,&bytes,version)?;if !sim::valid_version(&v,version){return Err("invalid generated vector".into());}
+  self.conn.execute("INSERT OR REPLACE INTO nikon_feature_cache VALUES(?1,?2,?3)",params![id,version,serde_json::to_string(&v).map_err(err)?]).map_err(err)?;
   Ok((v,false))
  }
  pub fn similar(&self,id:&str,limit:usize)->Result<Value>{
@@ -91,20 +92,21 @@ impl Store{
   let rows:Vec<_>=ranked.into_iter().take(limit).map(|(d,id,name,file_name)|json!({"sha256":id,"name":name,"file_name":file_name,"distance":d})).collect();
   Ok(json!({"algorithm":sim::VERSION,"dimension":sim::DIM,"mode":mode,"scanned":scanned,"failed":errors,"cache_hits":hits,"rows":rows,"warning":"same-mode approximate display RGB RMS distance; not Nikon perceptual similarity"}))
  }
- pub fn style_analysis(&self,threshold:f64)->Result<Value>{
-  use crate::nikon_similarity as sim;
+ pub fn style_analysis(&self,threshold:f64)->Result<Value>{self.style_analysis_version(threshold,crate::nikon_similarity::VERSION)}
+ pub fn style_analysis_version(&self,threshold:f64,version:&str)->Result<Value>{
+  use crate::nikon_similarity as sim;sim::dimension(version)?;
   if !threshold.is_finite()||!(0.0..=0.20).contains(&threshold){return Err("阈值须在0–0.20之间".into());}
   let mut stmt=self.conn.prepare("SELECT sha256,name,file_name,status,coalesce(category,'') FROM nikon_presets LEFT JOIN nikon_metadata USING(sha256) ORDER BY sha256 LIMIT 501").map_err(err)?;
   let source=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).map_err(err)?.collect::<std::result::Result<Vec<_>,_>>().map_err(err)?;
   if source.len()>500{return Err("全库分析最多500项".into());}
   let total=source.len();let mut hits=0;let mut failures=Vec::new();let mut entries=Vec::new();
   for(id,name,file_name,mode,category)in source{
-   match self.feature(&id){
+   match self.feature_version(&id,version){
     Ok((vector,hit))=>{hits+=usize::from(hit);entries.push(sim::StyleEntry{id,name:if name.is_empty(){file_name}else{name},mode,category,vector});},
     Err(e)=>failures.push(json!({"sha256":id,"name":name,"error":e}))
    }
   }
-  let mut r=sim::analyze(entries,threshold)?;r["library_count"]=json!(total);r["cache_hits"]=json!(hits);r["failures"]=json!(failures);Ok(r)
+  let mut r=sim::analyze_version(entries,threshold,version)?;r["library_count"]=json!(total);r["cache_hits"]=json!(hits);r["failures"]=json!(failures);Ok(r)
  }
 
  pub fn zero_distance_audit(&self)->Result<Value>{
@@ -215,6 +217,27 @@ pub fn folder_files(root:&Path)->Result<Vec<PathBuf>>{
  assert!(s.save_version("b.NP3",&b,&x).unwrap()["added"]==true);assert_eq!(s.parents(&y).unwrap(),vec![x.clone()]);
  assert!(s.save_version("same.NP3",&b,&x).unwrap()["added"]==false);assert_eq!(s.get(&x).unwrap().1,a);assert_eq!(s.get(&y).unwrap().1,b);
  }
+
+ #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_style_v2(){
+ use crate::nikon_similarity::{VERSION,VERSION_V2};
+ let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();
+ let files=folder_files(&root).unwrap();assert_eq!(s.import(&files).unwrap()["added"],282);
+ let old=s.style_analysis_version(0.03,VERSION).unwrap();let new=s.style_analysis_version(0.03,VERSION_V2).unwrap();
+ assert_eq!(old["count"],282);assert_eq!(new["count"],282);assert_eq!(new["dimension"],474);assert_eq!(new["failures"].as_array().unwrap().len(),0);
+ assert_eq!(old["entries"],new["entries"]);assert_eq!(old["comparable_pairs"],new["comparable_pairs"]);
+ let entries=new["entries"].as_array().unwrap();let mut changed=0;let mut separated=0;let mut preserved=0;let mut new_zero=0;
+ for i in 0..282{assert_eq!(new["matrix"][i][i],0.);for j in i+1..282{
+  let a=old["matrix"][i][j].as_f64();let b=new["matrix"][i][j].as_f64();
+  assert_eq!(new["matrix"][i][j],new["matrix"][j][i]);assert_eq!(a.is_some(),b.is_some());
+  if let(Some(x),Some(y))=(a,b){assert!((0. ..=1.).contains(&y));if x!=y{changed+=1;}if x==0.{if y>0.{separated+=1;}else{preserved+=1;}println!("Nikon V2 old zero pair: {}",json!({"left":entries[i]["name"],"right":entries[j]["name"],"distance":y}));}else if y==0.{new_zero+=1;}}
+ }}
+ let mut members=BTreeSet::new();for group in new["clusters"].as_array().unwrap(){assert!(group["diameter"].as_f64().unwrap()<=0.03);for id in group["members"].as_array().unwrap(){assert!(members.insert(id.as_str().unwrap()));}}assert_eq!(members.len(),282);
+ let again=s.style_analysis_version(0.03,VERSION_V2).unwrap();assert_eq!(again["cache_hits"],282);assert_eq!(again["matrix"],new["matrix"]);
+ let old_again=s.style_analysis_version(0.03,VERSION).unwrap();assert_eq!(old_again["cache_hits"],282);assert_eq!(old_again["matrix"],old["matrix"]);
+ assert_eq!(separated+preserved,12);
+ println!("Nikon style V2 corpus: count=282 dimension=474 changed_pairs={changed} old_zero_separated={separated} old_zero_preserved={preserved} new_zero={new_zero} near_pairs={} clusters={} cache_hits=282",new["near_pairs"],new["clusters"].as_array().unwrap().len());
+ }
+
  #[test]#[ignore="requires pinned Nikon-Recipes corpus"]fn pinned_style_analysis(){
  let root=PathBuf::from(std::env::var("NIKON_CORPUS").unwrap());let s=Store::init(Connection::open_in_memory().unwrap()).unwrap();
  let files=folder_files(&root).unwrap();assert_eq!(files.len(),282);assert_eq!(s.import(&files).unwrap()["added"],282);

@@ -55,7 +55,7 @@ pub fn prepare_mode(name:&str,bytes:&[u8],size:usize,mode:&str)->Result<(Vec<u8>
  if let Some(losses)=report["losses"].as_array_mut(){losses.retain(|v|v.as_str()!=Some("Stored 257-entry LUT sampled to 16 curve points"));losses.push(json!("3D lattice resampling and assumed display RGB master-curve stage; other parameters still use XMP approximation"));}
  Ok((cube.into_bytes(),report))
 }
-fn spatial_parameters(bytes:&[u8])->Result<(image_core::spatial::Spatial,Value)>{
+pub(crate) fn spatial_parameters(bytes:&[u8])->Result<(image_core::spatial::Spatial,Value)>{
  let info=Container::parse(bytes)?.recipe_json()?;let flex=info["semantic_status"]=="flexible_color";
  let mut active=Vec::new();let mut skipped=Vec::new();
  let mut read=|key:&str,lo:f64,hi:f64|{

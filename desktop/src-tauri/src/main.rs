@@ -297,12 +297,12 @@ async fn nikon_thumbnails(state:State<'_,core::nikon_library::NikonLibrary>,ids:
 
 
 #[tauri::command]
-async fn nikon_style_analysis(state:State<'_,core::nikon_library::NikonLibrary>,threshold:f64)->core::Result<serde_json::Value>{
- state.0.lock().map_err(|e|e.to_string())?.style_analysis(threshold)
+async fn nikon_style_analysis(state:State<'_,core::nikon_library::NikonLibrary>,threshold:f64,version:String)->core::Result<serde_json::Value>{
+ state.0.lock().map_err(|e|e.to_string())?.style_analysis_version(threshold,&version)
 }
 #[tauri::command]
-async fn nikon_style_export(state:State<'_,core::nikon_library::NikonLibrary>,threshold:f64)->core::Result<bool>{
- let data={let db=state.0.lock().map_err(|e|e.to_string())?;serde_json::to_vec_pretty(&db.style_analysis(threshold)?).map_err(|e|e.to_string())?};
+async fn nikon_style_export(state:State<'_,core::nikon_library::NikonLibrary>,threshold:f64,version:String)->core::Result<bool>{
+ let data={let db=state.0.lock().map_err(|e|e.to_string())?;serde_json::to_vec_pretty(&db.style_analysis_version(threshold,&version)?).map_err(|e|e.to_string())?};
  tauri::async_runtime::spawn_blocking(move||{
   let p=match rfd::FileDialog::new().add_filter("JSON",&["json"]).set_file_name("nikon-style-analysis.json").save_file(){Some(p)=>p,None=>return Ok(false)};
   if p.extension().and_then(|s|s.to_str()).map(|s|s.eq_ignore_ascii_case("json"))!=Some(true){return Err("请选择 JSON 文件".into());}

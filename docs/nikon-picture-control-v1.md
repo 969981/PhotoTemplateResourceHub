@@ -193,3 +193,6 @@ V3.9 实测12对零距离：9对仅名称Tag，3对存在清晰度/经典滤镜�
 
 V4.0 实测154/154曲线LUT变化、128/128无曲线一致，最大17阶RGB RMS=0.00540310。实际文件证据 Onipan HC 0C00=8100，+R=8300；Premium Dreamy Mono=8400，Peep=8300。ExifTool Nikon PictureControl FilterEffect/ToningEffect枚举（https://exiftool.sourceforge.net/TagNames/Nikon.html）与 Nikon Z8 官方说明（https://onlinemanual.nikonimglib.com/z8/en/picture_controls_37.html）交叉支持候选名称；不证明独立NP3全部枚举或相机系数。
 新增 direct_full opt-in 模式：经典已知Monochrome或有效滤镜候选枚举使用实验RGB加权灰度，再应用现有曲线/基础映射及可选色调，最后图像空间处理。滤镜权重为自定；未知码值不推断名称，非单色候选保留direct_color。调色类型0x80–0x89候选，非B&W仅在数值强度1–7时应用，强度尺度未经实机验证。Deep Tone原厂内置滤镜未复现。旧四模式不变。专项CI逐个审计18经典预设、并在合成彩色边缘图像上验证三组已知碰撞是否分离，不代表真实相机验证。
+## V4.4 实验特征 V2
+
+V4.1 实测264/264直接色彩、18/18回退、248个相较混合模式变化、0个负色度区域/越界值；V4.2 实测282/282空间处理、274非中性。V2保留426全局RGB探针（direct_full 17阶全局色彩），附加48个固定512×384三频率灰度条纹图的实际空间响应采样，独立于全局色彩，非原始滑杆数值。距离为sqrt(0.8*RGB块均方差+0.2*空间块均方差)，权重及阈值未经感知标定。原V1缓存、相似度检索、零距离审计保留；全库分析和JSON导出可切换版本，缓存按算法键隔离。新增合成清晰度响应及282样本新旧矩阵、零距离、分组、缓存复用测试；实际结果待CI，不声称相机等价。

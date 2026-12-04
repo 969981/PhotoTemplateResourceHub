@@ -1,6 +1,7 @@
 //! Deterministic display-RGB approximation, not recovery of original editor settings.
 use super::{Band, Curves, Parameters};
 use lut_core::Lut;
+pub mod persistence;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ErrorStats {
@@ -133,11 +134,7 @@ fn finish(lut:&Lut,residual_size:usize,parameters:Parameters,train:&[Sample],hol
     parameters.validate()?;
     let training=stats(train,|x|Ok(parameters.transform_unchecked(x)))?;
     let validation=stats(holdout,|x|Ok(parameters.transform_unchecked(x)))?;
-    let residual= Lut::new(residual_size,[0.;3],[1.;3],
-        points(lut,residual_size,false)?.into_iter().map(|(x,y)|{
-            let p=parameters.transform_unchecked(x);
-            std::array::from_fn(|i|(y[i]-p[i]) as f32)
-        }).collect())?;
+    let residual=build_residual(lut,&parameters,residual_size)?;
     let validation_compensated=stats(holdout,|x|{
         let p=parameters.transform_unchecked(x);
         let d=residual.sample(x.map(|v|v as f32))?;
@@ -145,6 +142,20 @@ fn finish(lut:&Lut,residual_size:usize,parameters:Parameters,train:&[Sample],hol
     })?;
     Ok(FitResult{parameters,training,validation,validation_compensated,residual})
 }
+
+
+ /// Rebuild a signed residual directly against the source, never by upsampling a prior residual.
+ pub fn build_residual(lut:&Lut,parameters:&Parameters,n:usize)->Result<Lut,String>{
+    parameters.validate()?;
+    if ![17,33,65].contains(&n){return Err("unsupported residual resolution".into());}
+    if lut.domain()!=([0.;3],[1.;3]) || lut.samples().iter().flatten().any(|x|!(0. ..=1.).contains(x)){
+        return Err("only unit-domain bounded display RGB LUTs supported".into());
+    }
+    Lut::new(n,[0.;3],[1.;3],points(lut,n,false)?.into_iter().map(|(x,y)|{
+        let p=parameters.transform_unchecked(x);
+        std::array::from_fn(|i|(y[i]-p[i]) as f32)
+    }).collect())
+ }
 
 /// V2 warm-starts from V1, expands to 43 coordinates and jointly refines.
 /// Only training data chooses the candidate; holdout is report-only.

@@ -131,6 +131,15 @@ impl Library{
   assert!(db.import_bytes("bad.cube","cube",b"invalid").is_err());
   assert_eq!(db.list("","","",10).unwrap().total,1);
  }
+ #[test]fn ordinary_xmp_and_rejected_import(){
+  let mut db=Library::open(Path::new(":memory:")).unwrap();
+  let x=r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description c:Exposure2012="0.5" c:RequiresRGBTables="False"/></rdf:RDF>"#;
+  let a=db.import_bytes("normal.xmp","xmp",x.as_bytes()).unwrap();
+  assert_eq!(a.kind,"XMP");assert_eq!(db.read(&a.id).unwrap().2,x.as_bytes());
+  let bad=x.replace("c:RequiresRGBTables=\"False\"","c:RGBTable=\"invalid\"");
+  assert!(db.import_bytes("bad.xmp","xmp",bad.as_bytes()).is_err());
+  assert_eq!(db.list("","","",10).unwrap().total,1);
+ }
  #[test]fn linked_asset_children_and_no_duplicate_rows(){
   let mut db=Library::open(Path::new(":memory:")).unwrap();
   let p=recipe_core::catalog().unwrap().recipes[0].parameters.clone();

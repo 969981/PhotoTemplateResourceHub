@@ -23,6 +23,7 @@ jobs:
       - run: cargo run --locked --release -p recipe-core --example residual_benchmark -- residual-report.json
       - run: cargo test --locked -p xmp-core
       - run: cargo run --locked --release -p xmp-core --example inverse_xmp_benchmark -- inverse-xmp-report.json
+      - run: cargo run --locked --release -p xmp-core --example rgb_table_benchmark -- rgb-table-report.json
       - name: Summarize results
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -51,5 +52,6 @@ jobs:
             inverse-fit-report.json
             residual-report.json
             inverse-xmp-report.json
+            rgb-table-report.json
             Cargo.lock
           if-no-files-found: error

@@ -102,3 +102,9 @@ python -m unittest discover -s scripts -p test_nikon_picture_control.py
 - 新增 curve.rs，独立移植 Python 的默认自然三次样条、Gamma/Levels 顺序、257 项采样与 ties-to-even 量化。predict-lut INPUT 输出候选 LUT（不是原版算法完全恢复）。
 - nikon-inspect curve INPUT REQUEST.json OUTPUT --experimental：operation=edit（points、resize）、add（points）、remove（restore 五项显式数值）。保持模板保留位与互斥标志，拒绝未验证的 padding / Tag 顺序及非法状态。原曲线无修改时原样保留，不重新生成。
 - 两份语料对照候选 LUT 全部采样值、固定点编辑、2/20 点 resize、曲线增删的完整输出字节。不适用样本单列。未进行相机/NX Studio 实测，仍属实验功能。
+
+## V2.5 Rust JSON 无损恢复及 XMP 导出
+
+- 新增 json_recipe.rs：SHA-256、完整有序记录、长度校验、语义一致性（含曲线）；支持单条与路径选择目录。inspect 输出兼容参考 JSON 的摘要及曲线布局字段，不包含昂贵的拟合诊断。from-json INPUT OUTPUT [SOURCE_PATH] 只新建文件。
+- 新增 xmp.rs：Flexible Color 的 41 项候选映射、原始控制点或 16 点 baked LUT、确定性 UUID、XML 转义；CLI xmp INPUT OUTPUT --approximate [--bake-curve]。不假造 CameraProfile；经典部分导出及 Rust XMP 反向解析留待后续。
+- 两语料验证 Rust JSON→Rust、Python JSON→Rust、Rust JSON→Python 恢复字节；XMP 比较映射和曲线并由 Python 严格无操作回写。仍不等于 Adobe/Nikon 渲染一致。

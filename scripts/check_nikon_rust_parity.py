@@ -3,6 +3,7 @@ import argparse
 import json
 import subprocess
 import tempfile
+from xml.etree import ElementTree as ET
 from pathlib import Path
 import nikon_picture_control as n
 
@@ -16,7 +17,7 @@ def project(info):
 def main():
     p=argparse.ArgumentParser();p.add_argument("binary",type=Path);p.add_argument("root",type=Path);p.add_argument("--expected",type=int,required=True);a=p.parse_args()
     paths=[f for f in sorted(a.root.rglob("*")) if f.is_file() and ".git" not in f.relative_to(a.root).parts and (f.suffix.lower() in {".np3",".np2",".ncp"} or (not f.suffix and f.read_bytes()[:4]==n.MAGIC))]
-    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0,"lut_prediction_parity":0,"lut_prediction_samples":0,"curve_fixed_edit_parity":0,"curve_resize_parity":0,"curve_resize_inapplicable":0,"curve_add_parity":0,"curve_remove_parity":0,"curve_mode_inapplicable":0}
+    counts={"files":len(paths),"byte_roundtrip":0,"semantic_parity":0,"flexible_parity":0,"curve_parity":0,"classic_container_parity":0,"comment_parity":0,"classic_semantic_parity":0,"edit_fields_verified":0,"edit_fields_inapplicable":0,"edit_batch_verified":0,"lut_prediction_parity":0,"lut_prediction_samples":0,"curve_fixed_edit_parity":0,"curve_resize_parity":0,"curve_resize_inapplicable":0,"curve_add_parity":0,"curve_remove_parity":0,"curve_mode_inapplicable":0,"rust_json_restore":0,"python_json_rust_restore":0,"rust_json_python_restore":0,"xmp_export_parity":0,"xmp_baked_parity":0}
     if len(paths)!=a.expected:raise ValueError("corpus size mismatch")
     with tempfile.TemporaryDirectory() as tmp:
         for i,f in enumerate(paths):
@@ -28,6 +29,14 @@ def main():
             output=Path(tmp)/str(i)
             subprocess.run([str(a.binary),"roundtrip",str(f),str(output)],check=True)
             if output.read_bytes()!=data:raise ValueError(f"{f}: byte mismatch")
+            req_json=Path(tmp)/"restore.json"; restored=Path(tmp)/"restored.NP3"
+            if n.restore_json(rust)!=data:raise ValueError(f"{f}: Rust JSON Python restore mismatch")
+            counts["rust_json_python_restore"]+=1
+            for source,key in [(rust,"rust_json_restore"),(py,"python_json_rust_restore")]:
+                req_json.write_text(json.dumps(source,ensure_ascii=False),encoding="utf-8")
+                subprocess.run([str(a.binary),"from-json",str(req_json),str(restored)],check=True)
+                if restored.read_bytes()!=data:raise ValueError(f"{f}: {key} mismatch")
+                restored.unlink();counts[key]+=1
             counts["byte_roundtrip"]+=1;counts["semantic_parity"]+=1
             counts["flexible_parity"]+=py["semantic_status"]=="flexible_color"
             counts["classic_container_parity"]+=py["semantic_status"] in {"classic_np3_candidate","legacy_ncp_candidate"}
@@ -41,6 +50,17 @@ def main():
                     raise ValueError(f"{f}: candidate LUT mismatch")
                 counts["lut_prediction_parity"]+=1;counts["lut_prediction_samples"]+=len(actual)
             if py["semantic_status"]=="flexible_color":
+                xmpfile=Path(tmp)/"recipe.xmp"
+                for bake,key in [(False,"xmp_export_parity"),(True,"xmp_baked_parity")]:
+                    cmd=[str(a.binary),"xmp",str(f),str(xmpfile),"--approximate"]
+                    if bake:cmd.append("--bake-curve")
+                    subprocess.run(cmd,check=True)
+                    xml=xmpfile.read_bytes()
+                    if n.read_xmp(xml)!=n.read_xmp(n.export_xmp(py,bake)):
+                        raise ValueError(f"{f}: {key} mapped value mismatch")
+                    if n.apply_xmp(data,xml,strict=True)[0]!=data:
+                        raise ValueError(f"{f}: {key} Python no-op mismatch")
+                    ET.fromstring(xml);xmpfile.unlink();counts[key]+=1
                 cases=[]
                 for k,(_,scale,lo,hi) in n.FIELDS.items():
                     if py["parameter_states"][k]!="numeric":

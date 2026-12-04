@@ -1,8 +1,8 @@
 //! CIEDE2000 with unit weights; RGB conversion assumes encoded sRGB, D65 white.
 //! No profile detection, HDR conversion or viewing-condition simulation.
 pub fn srgb_lab(rgb:[f64;3])->Result<[f64;3],String>{
-    if rgb.iter().any(|x|!x.is_finite()||!(0. ..=1.).contains(x)){return Err("invalid sRGB".into());}
-    let [r,g,b]=rgb.map(|x|if x<=0.04045{x/12.92}else{((x+0.055)/1.055).powf(2.4)});
+    if rgb.iter().any(|x|!x.is_finite()||!(-1e-6..=1.+1e-6).contains(x)){return Err("invalid sRGB".into());}
+    let [r,g,b]=rgb.map(|x|{let x=x.clamp(0.,1.);if x<=0.04045{x/12.92}else{((x+0.055)/1.055).powf(2.4)}});
     let xyz=[(0.4124564*r+0.3575761*g+0.1804375*b)/0.95047,
         0.2126729*r+0.7151522*g+0.0721750*b,
         (0.0193339*r+0.1191920*g+0.9503041*b)/1.08883];
@@ -55,5 +55,7 @@ mod tests{
         let white=srgb_lab([1.;3]).unwrap();
         assert!((white[0]-100.).abs()<0.001&&white[1].abs()<0.001&&white[2].abs()<0.001);
         assert!(srgb_lab([f64::NAN,0.,0.]).is_err());
+        assert!(srgb_lab([1.001,0.,0.]).is_err());
+        assert_eq!(srgb_lab([1.0000002,-0.0000002,0.]).unwrap(),srgb_lab([1.,0.,0.]).unwrap());
     }
 }

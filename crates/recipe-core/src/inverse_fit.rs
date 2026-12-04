@@ -80,7 +80,7 @@ pub fn fit(lut: &Lut, residual_size: usize) -> Result<FitResult,String> {
     }
     if ![17,33,65].contains(&residual_size) {return Err("unsupported residual resolution".into());}
     let train=points(lut,9,false)?;
-    let holdout=points(lut,12,true)?;
+    let holdout=points(lut,16,true)?;
     let mut v=vec![0.,1.,1.,0.,1.,1.,1.,0.25,0.5,0.75];
     v.resize(28,0.);
     let neutral=v.clone();
@@ -146,7 +146,7 @@ mod tests {
         assert!(r.validation.rmse<1e-6);
         assert!(r.validation_compensated.rmse<1e-6);
         assert_eq!(r.training.channels,2187);
-        assert_eq!(r.validation.channels,5184);
+        assert_eq!(r.validation.channels,12288);
         assert!(r.apply([0.3,0.6,0.8],f64::NAN).is_err());
     }
     #[test] fn cross_channel_residual() {

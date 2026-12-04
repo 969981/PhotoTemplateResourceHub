@@ -24,3 +24,8 @@
 #visualCompare{grid-column:2/-1;min-width:0;padding:12px;border-top:1px solid #50564e}#visualSelection{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#visualGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}#localThumbGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#visualGrid figure,#localThumbGrid figure{margin:0;min-width:0}#visualGrid img,#localThumbGrid img{display:block;width:100%;height:auto;object-fit:contain}#visualGrid figcaption,#localThumbGrid figcaption{font-size:12px;overflow-wrap:anywhere;margin:4px 0}#localThumbGrid button{width:100%;font-size:11px}#visualCompare button{margin:3px}
 
 .localBatchRow{display:grid;grid-template-columns:20px minmax(0,1fr) 30px;gap:4px;align-items:center;margin:3px 0}.localBatchRow button{min-width:0;overflow-wrap:anywhere}.localBatchRow input{width:auto}#batchAddTags,#batchRemoveTags,#batchCategory,#batchArchive,#batchFavorite{width:100%}
+
+#inversePanel { grid-column: 1 / -1; min-width: 0; }
+#inverseFields { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:start; }
+#inverseFields details svg { display:block; touch-action:none; }
+.inverse-curve-node { cursor:ns-resize; touch-action:none; }
